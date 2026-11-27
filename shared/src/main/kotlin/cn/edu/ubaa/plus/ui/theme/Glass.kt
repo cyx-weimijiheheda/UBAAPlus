@@ -56,7 +56,8 @@ fun Modifier.ubaaGlassSurface(
 ): Modifier {
   val scheme = MaterialTheme.colorScheme
   if (!UbaaGlass.enabled)
-      return this.background(solidColor, shape)
+      return this.clip(shape)
+          .background(solidColor, shape)
           .border(
               0.5.dp,
               scheme.outlineVariant.copy(alpha = 0.35f),
@@ -176,7 +177,7 @@ fun UbaaAmbientBackground(modifier: Modifier = Modifier) {
  * 之前各页面用 `CardDefaults.cardColors(containerColor = surfaceVariant)` 直接铺一块实色，和页面背景的
  * 玻璃风格对不上。改用这个：卡片容器透明、由 [ubaaGlassSurface] 画磨砂层，边框/圆角/明暗都一致。
  *
- * 用法：`Card(colors = ubaaGlassCardColors(), modifier = Modifier.<布局>.ubaaGlassSurface())`
+ * 用法：`Card(colors = ubaaGlassCardColors(), modifier = Modifier.ubaaGlassSurface().fillMaxWidth())`
  */
 @Composable
 fun ubaaGlassCardColors(): CardColors =

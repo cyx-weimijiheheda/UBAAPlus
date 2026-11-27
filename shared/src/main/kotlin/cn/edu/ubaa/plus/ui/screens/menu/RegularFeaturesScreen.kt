@@ -318,7 +318,6 @@ private fun FeatureCard(
           modifier
               .ubaaGlassSurface()
               .fillMaxWidth()
-              .heightIn(min = 136.dp)
               .onGloballyPositioned { cardPosition = it.positionInWindow() }
               .pointerInput(feature.id) {
                 detectTapGestures(
@@ -329,7 +328,7 @@ private fun FeatureCard(
       elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
   ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 136.dp).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

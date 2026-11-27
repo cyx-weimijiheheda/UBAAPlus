@@ -565,9 +565,21 @@ private fun VenueOrderHistoryDialog(
     onDismiss: () -> Unit,
 ) {
   Dialog(onDismissRequest = onDismiss) {
-    Card(
-        modifier = Modifier.ubaaGlassSurface().fillMaxWidth().heightIn(max = 620.dp),
-        colors = ubaaGlassCardColors(),
+    Surface(
+        modifier =
+            Modifier.fillMaxWidth()
+                .heightIn(
+                    max =
+                        minOf(
+                            620.dp,
+                            (androidx.compose.ui.platform.LocalConfiguration.current
+                                    .screenHeightDp * 0.85f)
+                                .dp,
+                        )
+                ),
+        shape = cn.edu.ubaa.plus.ui.common.components.UbaaDialogShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 0.dp,
     ) {
       Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

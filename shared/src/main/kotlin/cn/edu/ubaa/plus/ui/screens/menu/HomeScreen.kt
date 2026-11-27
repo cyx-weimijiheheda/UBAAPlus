@@ -531,22 +531,6 @@ private fun HomeEmptyCard(title: String, subtitle: String) {
 }
 
 @Composable
-private fun HomeInfoBanner(message: String) {
-  Surface(
-      modifier = Modifier.fillMaxWidth(),
-      color = MaterialTheme.colorScheme.tertiaryContainer,
-      contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-      shape = MaterialTheme.shapes.medium,
-  ) {
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-    )
-  }
-}
-
-@Composable
 private fun HomeScoreUpdateBanner(
     notice: GradeScoreUpdateNotice,
     onOpenScoresClick: () -> Unit,
@@ -559,8 +543,8 @@ private fun HomeScoreUpdateBanner(
         "${notice.termName} 有 ${notice.changedCount} 门成绩更新"
       }
   Surface(
-      modifier = Modifier.fillMaxWidth(),
-      color = MaterialTheme.colorScheme.primaryContainer,
+      modifier = Modifier.ubaaGlassSurface().fillMaxWidth(),
+      color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
       contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
       shape = MaterialTheme.shapes.medium,
   ) {

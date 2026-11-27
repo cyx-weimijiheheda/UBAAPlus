@@ -33,6 +33,7 @@ import cn.edu.ubaa.plus.ui.common.components.UbaaSegmentedTabs
 import cn.edu.ubaa.plus.ui.common.components.UbaaStatusBadge
 import cn.edu.ubaa.plus.ui.common.components.UbaaToggleRow
 import cn.edu.ubaa.plus.ui.theme.UbaaColors
+import cn.edu.ubaa.plus.ui.theme.ubaaGlassSurface
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -51,8 +52,9 @@ internal fun CgyyOrderDisplayColor.toComposeColor(): Color =
 @Composable
 internal fun CgyyMessageBanner(message: String, modifier: Modifier = Modifier) {
   Surface(
-      modifier = modifier.fillMaxWidth(),
-      color = MaterialTheme.colorScheme.primaryContainer,
+      modifier = modifier.ubaaGlassSurface().fillMaxWidth(),
+      shape = MaterialTheme.shapes.medium,
+      color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
       contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
   ) {
     Text(

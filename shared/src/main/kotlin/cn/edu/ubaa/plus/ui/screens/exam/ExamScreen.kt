@@ -35,6 +35,7 @@ import cn.edu.ubaa.plus.ui.common.components.UbaaSectionCard
 import cn.edu.ubaa.plus.ui.common.components.UbaaSectionHeader
 import cn.edu.ubaa.plus.ui.common.components.UbaaToast
 import cn.edu.ubaa.plus.ui.common.components.UbaaToastEffect
+import cn.edu.ubaa.plus.ui.theme.ubaaGlassSurface
 import kotlin.collections.get
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -98,8 +99,8 @@ fun ExamTimelineList(arranged: List<Exam>, notArranged: List<Exam>) {
       item {
         Surface(
             onClick = { showFinished = !showFinished },
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.ubaaGlassSurface().fillMaxWidth(),
+            color = androidx.compose.ui.graphics.Color.Transparent,
             shape = MaterialTheme.shapes.medium,
         ) {
           Row(
@@ -195,7 +196,6 @@ fun ExamCard(exam: Exam, showSeat: Boolean, isFinished: Boolean = false) {
   val clipboard = LocalClipboardManager.current
   UbaaSectionCard(
       modifier = Modifier.fillMaxWidth().alpha(alpha),
-      glass = false,
   ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
