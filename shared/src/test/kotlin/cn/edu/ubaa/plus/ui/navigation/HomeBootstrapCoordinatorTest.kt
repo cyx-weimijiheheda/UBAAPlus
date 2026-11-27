@@ -27,13 +27,13 @@ class HomeBootstrapCoordinatorTest {
 
     assertEquals(
         listOf(
+            "libbook:start:false@0",
             "schedule:start:false@0",
             "signin:start:false@0",
             "spoc:start:false@0",
             "judge:start:false@0",
             "bykc:start:false@0",
             "cgyy:start:false@0",
-            "libbook:start:false@0",
             "ygdk:start:false@0",
             "grade:start:false@0",
         ),
@@ -46,22 +46,22 @@ class HomeBootstrapCoordinatorTest {
 
     assertEquals(
         listOf(
+            "libbook:start:false@0",
             "schedule:start:false@0",
             "signin:start:false@0",
             "spoc:start:false@0",
             "judge:start:false@0",
             "bykc:start:false@0",
             "cgyy:start:false@0",
-            "libbook:start:false@0",
             "ygdk:start:false@0",
             "grade:start:false@0",
+            "libbook:end:false@100",
             "schedule:end:false@100",
             "signin:end:false@100",
             "spoc:end:false@100",
             "judge:end:false@100",
             "bykc:end:false@100",
             "cgyy:end:false@100",
-            "libbook:end:false@100",
             "ygdk:end:false@100",
             "grade:end:false@100",
         ),
@@ -81,13 +81,13 @@ class HomeBootstrapCoordinatorTest {
 
     assertEquals(
         listOf(
+            "libbook:true@0",
             "schedule:true@0",
             "signin:true@0",
             "spoc:true@0",
             "judge:true@0",
             "bykc:true@0",
             "cgyy:true@0",
-            "libbook:true@0",
             "ygdk:true@0",
             "grade:true@0",
         ),

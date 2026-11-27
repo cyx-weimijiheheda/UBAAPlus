@@ -50,7 +50,8 @@ import cn.edu.ubaa.plus.ui.theme.ubaaGlassSurface
 @Composable
 fun FeatureOrderScreen(modifier: Modifier = Modifier) {
   val preferences by AppPreferencesStore.state.collectAsState()
-  val all = remember { regularFeatureItems() }
+  var study by remember { mutableStateOf(true) }
+  val all = remember(study) { regularFeatureItems().filter { isStudyFeature(it.id) == study } }
   val ordered =
       remember(preferences.featureOrder, all) { orderFeatureItems(preferences.featureOrder, all) }
   val visible = ordered.filter { it.id !in preferences.hiddenFeatures }
@@ -59,8 +60,12 @@ fun FeatureOrderScreen(modifier: Modifier = Modifier) {
 
   fun persist(newVisible: List<FeatureItem>, newHidden: List<FeatureItem>) {
     AppPreferencesStore.updateFeatureCustomization(
-        order = (newVisible + newHidden).map { it.id },
-        hidden = newHidden.map { it.id }.toSet(),
+        order =
+            preferences.featureOrder.filter { id -> all.none { it.id == id } } +
+                (newVisible + newHidden).map { it.id },
+        hidden =
+            preferences.hiddenFeatures.filter { id -> all.none { it.id == id } }.toSet() +
+                newHidden.map { it.id },
     )
   }
 
@@ -76,6 +81,11 @@ fun FeatureOrderScreen(modifier: Modifier = Modifier) {
       modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
+    cn.edu.ubaa.plus.ui.common.components.UbaaSegmentedTabs(
+        labels = listOf("学习", "生活"),
+        selectedIndex = if (study) 0 else 1,
+        onSelected = { study = it == 0 },
+    )
     Text(
         text = "上方是功能页显示的功能，下方是隐藏的功能。开关在两层之间移动功能，↑ / ↓ 调整顺序。",
         style = MaterialTheme.typography.bodySmall,
@@ -143,12 +153,12 @@ fun FeatureOrderScreen(modifier: Modifier = Modifier) {
     UbaaAlertDialog(
         onDismissRequest = { showResetConfirm = false },
         title = { Text("恢复默认设置") },
-        text = { Text("所有功能将恢复默认顺序，并重新显示全部功能。此操作不可撤销。") },
+        text = { Text("当前栏目将恢复默认顺序并显示全部功能。") },
         confirmButton = {
           UbaaConfirmAction(
               onClick = {
                 showResetConfirm = false
-                AppPreferencesStore.resetFeatureCustomization()
+                persist(all, emptyList())
               },
               description = "恢复默认",
           )

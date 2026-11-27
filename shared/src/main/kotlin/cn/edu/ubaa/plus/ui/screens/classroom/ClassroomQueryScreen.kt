@@ -139,9 +139,10 @@ fun ClassroomQueryScreen(
 
     if (uiState is ClassroomUiState.Success && availableBuildings.isNotEmpty()) {
       UbaaSegmentedTabs(
-          labels = availableBuildings,
-          selectedIndex = availableBuildings.indexOfFirst { it == selectedBuilding },
-          onSelected = { viewModel.toggleBuilding(availableBuildings[it]) },
+          labels = listOf("全部") + availableBuildings,
+          selectedIndex =
+              if (selectedBuilding == null) 0 else availableBuildings.indexOf(selectedBuilding) + 1,
+          onSelected = { viewModel.selectBuilding(availableBuildings.getOrNull(it - 1)) },
           modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
       )
     }

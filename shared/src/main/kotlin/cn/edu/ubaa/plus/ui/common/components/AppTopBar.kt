@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.edu.ubaa.plus.ui.theme.ubaaLiquidGlass
@@ -27,6 +29,8 @@ fun AppTopBar(
     modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
     loading: Boolean = false,
+    warning: Boolean = false,
+    onWarningClick: () -> Unit = {},
 ) {
   Box(
       modifier = modifier.fillMaxWidth().ubaaLiquidGlass(shape = RectangleShape, outlined = false)
@@ -43,7 +47,25 @@ fun AppTopBar(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
             )
-            if (loading) UbaaProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            if (warning)
+                UbaaIconButton(
+                    onClick = onWarningClick,
+                    modifier = Modifier.semantics { contentDescription = "查看加载问题" },
+                ) {
+                  Surface(
+                      color = Color(0xFFE0AA32),
+                      shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+                  ) {
+                    Text(
+                        "!",
+                        color = Color.Black,
+                        modifier = Modifier.size(22.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                  }
+                }
+            else if (loading)
+                UbaaProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
           }
         },
         navigationIcon = {

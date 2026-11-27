@@ -92,6 +92,11 @@ class ClassroomViewModel(private val api: ClassroomApi = ClassroomApi()) : ViewM
   }
 
   /** 切换楼栋筛选；再次点击当前楼栋会恢复到全部楼栋。 */
+  fun selectBuilding(building: String?) {
+    preferMainBuilding = false
+    _selectedBuilding.value = building
+  }
+
   fun toggleBuilding(building: String) {
     preferMainBuilding = false
     _selectedBuilding.value = if (_selectedBuilding.value == building) null else building
@@ -133,8 +138,7 @@ class ClassroomViewModel(private val api: ClassroomApi = ClassroomApi()) : ViewM
                         (_selectedBuilding.value != null &&
                             _selectedBuilding.value !in it.d.list.keys)
                 ) {
-                  _selectedBuilding.value =
-                      it.d.list.keys.firstOrNull { name -> name.trim() == "主楼" }
+                  _selectedBuilding.value = null
                   preferMainBuilding = false
                 }
                 _uiState.value = ClassroomUiState.Success(it)

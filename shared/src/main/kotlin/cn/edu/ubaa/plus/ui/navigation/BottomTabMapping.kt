@@ -15,6 +15,8 @@ internal fun bottomTabFor(screen: AppScreen): BottomNavTab? =
       AppScreen.NETWORK_DIAGNOSTICS,
       AppScreen.ABOUT,
       AppScreen.FEATURE_ORDER -> BottomNavTab.PROFILE
+      AppScreen.CAMPUS -> BottomNavTab.CAMPUS
+      AppScreen.EVALUATION,
       AppScreen.REGULAR,
       AppScreen.SCHEDULE,
       AppScreen.EXAM,
@@ -32,17 +34,16 @@ internal fun bottomTabFor(screen: AppScreen): BottomNavTab? =
       AppScreen.BYKC_CHOSEN,
       AppScreen.BYKC_STATISTICS,
       AppScreen.ICLASS_HOME,
+      AppScreen.LIBRARY_BORROW -> BottomNavTab.REGULAR
       AppScreen.CGYY_RESERVE_PICKER,
       AppScreen.CGYY_RESERVE_FORM,
       AppScreen.CGYY_ORDERS,
       AppScreen.CGYY_LOCK_CODE,
-      AppScreen.EVALUATION,
       AppScreen.YGDK_HOME,
       AppScreen.YGDK_FORM,
       AppScreen.VENUE_HOME,
       AppScreen.DORM_ELECTRICITY,
       AppScreen.CAMPUS_NETWORK,
       AppScreen.CAMPUS_CARD,
-      AppScreen.FINANCE,
-      AppScreen.LIBRARY_BORROW -> BottomNavTab.REGULAR
+      AppScreen.FINANCE -> BottomNavTab.CAMPUS
     }

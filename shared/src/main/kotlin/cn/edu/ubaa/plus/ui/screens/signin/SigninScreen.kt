@@ -1,5 +1,6 @@
 package cn.edu.ubaa.plus.ui.screens.signin
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,7 +19,6 @@ import cn.edu.ubaa.plus.model.format.formatUbaaDate
 import cn.edu.ubaa.plus.model.format.formatUbaaTime
 import cn.edu.ubaa.plus.model.format.parseUbaaDate
 import cn.edu.ubaa.plus.model.format.parseUbaaTime
-import cn.edu.ubaa.plus.ui.common.components.UbaaButton
 import cn.edu.ubaa.plus.ui.common.components.UbaaEmptyState
 import cn.edu.ubaa.plus.ui.common.components.UbaaLoadingState
 import cn.edu.ubaa.plus.ui.theme.ubaaGlassSurface
@@ -27,6 +27,10 @@ import cn.edu.ubaa.plus.ui.theme.ubaaGlassSurface
 @Composable
 fun SigninScreen(viewModel: SigninViewModel) {
   val uiState by viewModel.uiState.collectAsState()
+  var selected by remember {
+    mutableStateOf<cn.edu.ubaa.plus.ui.screens.schedule.CourseDetailInfo?>(null)
+  }
+  selected?.let { cn.edu.ubaa.plus.ui.screens.schedule.CourseDetailDialog(it) { selected = null } }
   val snackbarHostState = remember { SnackbarHostState() }
 
   LaunchedEffect(uiState.signinResult) {
@@ -71,8 +75,16 @@ fun SigninScreen(viewModel: SigninViewModel) {
             items(uiState.classes) { clazz ->
               SigninClassCard(
                   clazz,
-                  { viewModel.performSignin(clazz.courseId) },
-                  uiState.signingInCourseId == clazz.courseId,
+                  {
+                    selected =
+                        cn.edu.ubaa.plus.ui.screens.schedule.CourseDetailInfo(
+                            courseName = clazz.courseName,
+                            beginTime = clazz.classBeginTime,
+                            endTime = clazz.classEndTime,
+                            date = cn.edu.ubaa.plus.api.feature.campusToday(),
+                            signinCourseSchedId = clazz.courseId,
+                        )
+                  },
               )
             }
           }
@@ -92,13 +104,13 @@ internal fun formatSigninTimeRange(beginRaw: String, endRaw: String): String {
 
 /** 单个签到课程卡片。 */
 @Composable
-fun SigninClassCard(clazz: SigninClassDto, onSigninClick: () -> Unit, isSigningIn: Boolean) {
+fun SigninClassCard(clazz: SigninClassDto, onOpen: () -> Unit) {
   val isSigned = clazz.signStatus == 1
   // 所有签到入口统一按「上课前 10 分钟 ~ 下课」判断，未到点或已结束禁用按钮。
   val window = signinWindow(clazz.classBeginTime, clazz.classEndTime)
   val windowHint = window.describe()
   Card(
-      modifier = Modifier.ubaaGlassSurface().fillMaxWidth(),
+      modifier = Modifier.ubaaGlassSurface().fillMaxWidth().clickable(onClick = onOpen),
       colors =
           CardDefaults.cardColors(
               containerColor =
@@ -132,16 +144,6 @@ fun SigninClassCard(clazz: SigninClassDto, onSigninClick: () -> Unit, isSigningI
               color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        if (!isSigned && windowHint != null) {
-          Spacer(modifier = Modifier.height(4.dp))
-          Text(
-              text = windowHint,
-              style = MaterialTheme.typography.bodySmall,
-              color =
-                  if (window.state == SigninWindowState.OPEN) MaterialTheme.colorScheme.primary
-                  else MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
       }
       if (isSigned)
           Icon(
@@ -150,14 +152,6 @@ fun SigninClassCard(clazz: SigninClassDto, onSigninClick: () -> Unit, isSigningI
               Modifier.size(32.dp),
               MaterialTheme.colorScheme.primary,
           )
-      else
-          UbaaButton(
-              onClick = onSigninClick,
-              enabled = !isSigningIn && window.allowsSubmit,
-              loading = isSigningIn,
-          ) {
-            Text(if (isSigningIn) "签到中…" else "签到")
-          }
     }
   }
 }

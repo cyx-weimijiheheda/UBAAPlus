@@ -97,13 +97,6 @@ fun LibBookHomeSeatCard(
               color = MaterialTheme.colorScheme.primary,
           )
         }
-        if (isLoading) {
-          Text(
-              text = "刷新中",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
       }
 
       Text(

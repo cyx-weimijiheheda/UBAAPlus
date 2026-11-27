@@ -419,3 +419,20 @@ private fun FeatureCompactRow(
     }
   }
 }
+
+internal val studyFeatureIds =
+    setOf(
+        "schedule",
+        "classroom",
+        "iclass",
+        "libbook",
+        "libservice",
+        "spoc",
+        "bykc",
+        "evaluation",
+        "exam",
+        "grade",
+        "judge",
+    )
+
+internal fun isStudyFeature(id: String) = id in studyFeatureIds

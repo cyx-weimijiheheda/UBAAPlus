@@ -4,6 +4,9 @@ import cn.edu.ubaa.plus.api.ConnectionRuntime
 import cn.edu.ubaa.plus.model.dto.*
 
 interface SigninApiBackend {
+  suspend fun getClassesForDate(date: String): Result<SigninStatusResponse> =
+      Result.failure(UnsupportedOperationException("无法查询该日期课时"))
+
   suspend fun getTodayClasses(): Result<SigninStatusResponse>
 
   /** 后台提醒使用：网络/解析失败返回 failure，而不是空列表。 */
@@ -69,6 +72,8 @@ class SigninApi(
 ) {
   internal constructor(backend: SigninApiBackend) : this({ backend })
 
+  suspend fun getClassesForDate(date: String) = currentBackend().getClassesForDate(date)
+
   private fun currentBackend(): SigninApiBackend = backendProvider()
 
   /** 当前课时的排课信息，用于拼课堂签到链接。 */
@@ -88,7 +93,9 @@ class SigninApi(
   }
 
   suspend fun getTodayClassesStrict(): Result<SigninStatusResponse> {
-    return currentBackend().getTodayClassesStrict()
+    return kotlinx.coroutines.withContext(cn.edu.ubaa.plus.util.BusinessDispatchers.io) {
+      currentBackend().getTodayClassesStrict()
+    }
   }
 
   /**

@@ -168,7 +168,7 @@ internal fun MainScreenContent(state: MainScreenContentState, actions: MainScree
                 isLoading = todayScheduleState.isLoading,
                 isRefreshing = homeIsRefreshing,
                 error = todayScheduleState.error,
-                todoItems = homeTodoItems,
+                allTodoItems = homeTodoItems,
                 todoLoading = homeTodoLoading,
                 todoLoadingSources = homeTodoLoadingSources,
                 todoFailedSources = homeTodoFailedSources,
@@ -176,7 +176,7 @@ internal fun MainScreenContent(state: MainScreenContentState, actions: MainScree
                 signinLoading = signinUiState.isLoading,
                 signinError = signinUiState.error,
                 signingCourseId = signinUiState.signingInCourseId,
-                libBookBooking = homeLibBookBooking,
+                allLibBookBooking = homeLibBookBooking,
                 libBookSubmitting = homeLibBookSubmitting,
                 libBookCanceling = homeLibBookCanceling,
                 libBookLoading = homeLibBookLoading,
@@ -187,16 +187,17 @@ internal fun MainScreenContent(state: MainScreenContentState, actions: MainScree
                 onOpenScoresClick = { openScoresFromHomeNotice() },
                 onDismissScoreNotice = { gradeScoreWatchViewModel.consumeNotice() },
                 onTodoClick = { todoItem -> handleHomeTodoClick(todoItem) },
-                onSigninClick = { courseId ->
-                  if (isAuthenticated) signinViewModel.performSignin(courseId)
-                  else onLoginRequired()
-                },
                 onLibBookAction = { booking, action -> handleHomeLibBookAction(booking, action) },
                 onOpenLibBookBookings = { openLibBookBookings() },
             )
-        AppScreen.REGULAR ->
+        AppScreen.REGULAR,
+        AppScreen.CAMPUS ->
             RegularFeaturesScreen(
-                features = features,
+                features =
+                    features.filter {
+                      cn.edu.ubaa.plus.ui.screens.menu.isStudyFeature(it.id) ==
+                          (currentScreen == AppScreen.REGULAR)
+                    },
                 layout = featureLayout,
                 onFeatureClick = { feature ->
                   when (feature.id) {

@@ -74,6 +74,7 @@ data class AppPreferences(
     val featureLayout: FeatureLayout = FeatureLayout.GRID,
     val featureOrder: List<String> = emptyList(),
     val hiddenFeatures: Set<String> = emptySet(),
+    val hiddenTodoSources: Set<String> = emptySet(),
     val dormCampus: String = "",
     val dormBuilding: String = "",
     val dormRoom: String = "",
@@ -181,6 +182,14 @@ object AppPreferencesStore {
     _state.value = _state.value.copy(featureLayout = layout)
   }
 
+  fun setTodoSourceVisible(source: String, visible: Boolean) {
+    val hidden =
+        if (visible) _state.value.hiddenTodoSources - source
+        else _state.value.hiddenTodoSources + source
+    settings.putString("hidden_todo_sources", json.encodeToString(hidden.toList()))
+    _state.value = _state.value.copy(hiddenTodoSources = hidden)
+  }
+
   fun setFeatureOrder(order: List<String>) {
     val sanitized = order.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     settings.putString(KEY_FEATURE_ORDER, json.encodeToString(sanitized))
@@ -281,6 +290,15 @@ object AppPreferencesStore {
         featureLayout = layout,
         featureOrder = order,
         hiddenFeatures = hidden,
+        hiddenTodoSources =
+            runCatching {
+                  json
+                      .decodeFromString<List<String>>(
+                          settings.getString("hidden_todo_sources", "[]")
+                      )
+                      .toSet()
+                }
+                .getOrDefault(emptySet()),
         dormCampus = settings.getString(KEY_DORM_CAMPUS, ""),
         dormBuilding = settings.getString(KEY_DORM_BUILDING, ""),
         dormRoom = settings.getString(KEY_DORM_ROOM, ""),

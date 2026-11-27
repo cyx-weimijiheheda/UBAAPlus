@@ -185,17 +185,18 @@ class ClassroomViewModelTest {
   }
 
   @Test
-  fun `有主楼时默认选择主楼而非新主楼且日期切换恢复默认`() = runTest {
+  fun `默认全部楼栋且日期切换恢复全部`() = runTest {
     setMainDispatcher(testScheduler)
     val model = ClassroomViewModel(fakeApi(includeMain = true))
     model.query()
     advanceUntilIdle()
-    assertEquals("主楼", model.selectedBuilding.value)
-    assertEquals(listOf("主楼"), model.filteredData.value.keys.toList())
+    assertNull(model.selectedBuilding.value)
+    assertTrue(model.filteredData.value.containsKey("主楼"))
+    assertTrue(model.filteredData.value.containsKey("新主楼"))
     model.toggleBuilding("新主楼")
     model.setDate("2026-03-20")
     advanceUntilIdle()
-    assertEquals("主楼", model.selectedBuilding.value)
+    assertNull(model.selectedBuilding.value)
   }
 
   @Test
@@ -204,7 +205,7 @@ class ClassroomViewModelTest {
     val model = ClassroomViewModel(fakeApi(includeMain = true))
     model.query()
     advanceUntilIdle()
-    model.toggleBuilding("主楼")
+    model.selectBuilding(null)
     model.query()
     advanceUntilIdle()
     assertNull(model.selectedBuilding.value)

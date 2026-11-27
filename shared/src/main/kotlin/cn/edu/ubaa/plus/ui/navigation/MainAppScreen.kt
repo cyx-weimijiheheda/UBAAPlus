@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Tune
@@ -48,8 +49,9 @@ import cn.edu.ubaa.plus.repository.ScheduleStore
 import cn.edu.ubaa.plus.ui.common.components.AppTopBar
 import cn.edu.ubaa.plus.ui.common.components.BottomNavTab
 import cn.edu.ubaa.plus.ui.common.components.QrScanResultDialog
+import cn.edu.ubaa.plus.ui.common.components.UbaaAlertDialog
+import cn.edu.ubaa.plus.ui.common.components.UbaaIconAction
 import cn.edu.ubaa.plus.ui.common.components.UbaaIconButton
-import cn.edu.ubaa.plus.ui.common.components.UbaaProgressIndicator
 import cn.edu.ubaa.plus.ui.common.components.UbaaTextButton
 import cn.edu.ubaa.plus.ui.common.util.BackHandlerCompat
 import cn.edu.ubaa.plus.ui.screens.bykc.*
@@ -92,6 +94,7 @@ import kotlinx.datetime.toLocalDateTime
 enum class AppScreen {
   HOME,
   REGULAR,
+  CAMPUS,
   PROFILE,
   SETTINGS,
   NETWORK_DIAGNOSTICS,
@@ -296,17 +299,6 @@ private fun MainAppContent(
       }
   val signinUiState by signinViewModel.uiState.collectAsState()
   var showVenueMembershipCodeDialog by remember { mutableStateOf(false) }
-  val iclassScanOptions = remember {
-    ScanOptions()
-        .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-        .setPrompt("将签到二维码放入框内")
-        .setBeepEnabled(false)
-        .setOrientationLocked(true)
-  }
-  val iclassScanLauncher =
-      rememberLauncherForActivityResult(ScanContract()) { result ->
-        result.contents?.takeIf { it.isNotBlank() }?.let(signinViewModel::performScannedSignin)
-      }
   val genericScanOptions = remember {
     ScanOptions()
         .setDesiredBarcodeFormats(ScanOptions.ALL_CODE_TYPES)
@@ -743,6 +735,7 @@ private fun MainAppContent(
                 setOf(
                     AppScreen.HOME,
                     AppScreen.REGULAR,
+                    AppScreen.CAMPUS,
                     AppScreen.PROFILE,
                     AppScreen.SETTINGS,
                     AppScreen.NETWORK_DIAGNOSTICS,
@@ -775,6 +768,7 @@ private fun MainAppContent(
       selectedBottomTab =
           when (navController.currentScreen) {
             AppScreen.REGULAR -> BottomNavTab.REGULAR
+            AppScreen.CAMPUS -> BottomNavTab.CAMPUS
             AppScreen.PROFILE -> BottomNavTab.PROFILE
             else -> BottomNavTab.HOME
           }
@@ -1095,7 +1089,8 @@ private fun MainAppContent(
   val screenTitle =
       when (currentScreen) {
         AppScreen.HOME -> "主页"
-        AppScreen.REGULAR -> "功能"
+        AppScreen.REGULAR -> "学习"
+        AppScreen.CAMPUS -> "校园"
         AppScreen.PROFILE -> "个人中心"
         AppScreen.SETTINGS -> "设置"
         AppScreen.NETWORK_DIAGNOSTICS -> "网络诊断"
@@ -1132,7 +1127,56 @@ private fun MainAppContent(
         AppScreen.LIBRARY_BORROW -> "图书借阅"
       }
 
-  val isRootScreen = currentScreen in listOf(AppScreen.HOME, AppScreen.REGULAR, AppScreen.PROFILE)
+  var showHomeLoadIssues by remember { mutableStateOf(false) }
+  val homeLoadIssues = buildList {
+    addAll(homeTodoFailedSources.map { it.label + "：加载失败，保留已有数据" })
+    todayScheduleState.error?.let { add("课表：加载失败") }
+    signinUiState.error?.let { add("课堂状态：加载失败") }
+    previewScheduleState.error?.let { add("预览课表：加载失败") }
+    gradeScoreWatchUiState.error?.let { add("成绩更新：加载失败") }
+    if (cgyyUiState.ordersError != null) add("研讨室：加载失败")
+    if (shouldLoadYgdkHomeOverview && ygdkUiState.loadError != null) add("阳光打卡：加载失败")
+    if (libBookUiState.bookingsError != null) add("图书馆座位：加载失败")
+  }
+  val homePendingLabels = buildList {
+    addAll(homeTodoLoadingSources.map { it.label })
+    if (todayScheduleState.isLoading) add("课表")
+    if (previewScheduleState.isLoading) add("预览课表")
+    if (signinUiState.isLoading) add("课堂状态")
+    if (libBookUiState.isBookingsLoading) add("图书馆座位")
+    if (gradeScoreWatchUiState.isLoading) add("成绩更新")
+    if (authLoading) add("登录认证")
+  }
+  val homeLoadReport =
+      (homeLoadIssues + homePendingLabels.distinct().map { "$it：仍在加载" })
+          .joinToString("\n")
+          .ifBlank { "全部内容已加载" }
+  if (showHomeLoadIssues)
+      UbaaAlertDialog(
+          onDismissRequest = { showHomeLoadIssues = false },
+          title = { Text("主页加载情况") },
+          text = { Text(homeLoadReport) },
+          titleActions = {
+            UbaaIconAction(
+                onClick = {
+                  (appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                          as android.content.ClipboardManager)
+                      .setPrimaryClip(
+                          android.content.ClipData.newPlainText(
+                              "主页加载情况",
+                              homeLoadReport,
+                          )
+                      )
+                },
+                description = "复制加载信息",
+                icon = Icons.Default.ContentCopy,
+            )
+          },
+          confirmButton = {},
+      )
+  val isRootScreen =
+      currentScreen in
+          listOf(AppScreen.HOME, AppScreen.REGULAR, AppScreen.CAMPUS, AppScreen.PROFILE)
   val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
   SystemBarsAppearance(
       darkStatusBarIcons = !isDarkTheme,
@@ -1149,13 +1193,14 @@ private fun MainAppContent(
       if (showGlobalTopBar) {
         AppTopBar(
             title = screenTitle,
+            warning = currentScreen == AppScreen.HOME && homeLoadIssues.isNotEmpty(),
+            onWarningClick = { showHomeLoadIssues = true },
             loading =
                 currentScreen == AppScreen.HOME &&
                     (homeBootstrapRunning ||
                         homeContentLoading ||
                         previewScheduleState.isLoading ||
-                        authLoading) &&
-                    !homeIsRefreshing,
+                        authLoading),
             canNavigateBack = !isRootScreen,
             onNavigationIconClick = { navigateBack() },
             actions = {
@@ -1232,21 +1277,6 @@ private fun MainAppContent(
               } else if (currentScreen == AppScreen.HOME || currentScreen == AppScreen.REGULAR) {
                 UbaaIconButton(onClick = { genericScanLauncher.launch(genericScanOptions) }) {
                   Icon(Icons.Default.QrCodeScanner, contentDescription = "扫一扫")
-                }
-              } else if (currentScreen == AppScreen.ICLASS_HOME) {
-                UbaaIconButton(
-                    onClick = { iclassScanLauncher.launch(iclassScanOptions) },
-                    enabled = !signinUiState.isScanSigning,
-                ) {
-                  if (signinUiState.isScanSigning) {
-                    UbaaProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                  } else {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = "扫码签到")
-                  }
                 }
               }
             },
@@ -1383,6 +1413,7 @@ private fun MainAppContent(
               when (tab) {
                 BottomNavTab.HOME -> setRoot(AppScreen.HOME, BottomNavTab.HOME)
                 BottomNavTab.REGULAR -> setRoot(AppScreen.REGULAR, BottomNavTab.REGULAR)
+                BottomNavTab.CAMPUS -> setRoot(AppScreen.CAMPUS, BottomNavTab.CAMPUS)
                 BottomNavTab.PROFILE -> setRoot(AppScreen.PROFILE, BottomNavTab.PROFILE)
               }
             },

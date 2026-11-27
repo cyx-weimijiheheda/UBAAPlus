@@ -133,8 +133,12 @@ internal fun IclassHomeScreen(
                     isSigningIn =
                         uiState.signingInCourseId != null &&
                             uiState.signingInCourseId == entry.signin?.courseId,
-                    onSigninClick = viewModel::performSignin,
-                    onClick = { selectedInfo = entry.course.toCourseDetailInfo(now.date) },
+                    onClick = {
+                      selectedInfo =
+                          entry.course
+                              .toCourseDetailInfo(now.date)
+                              .copy(signinCourseSchedId = entry.signin?.courseId)
+                    },
                 )
               }
         }

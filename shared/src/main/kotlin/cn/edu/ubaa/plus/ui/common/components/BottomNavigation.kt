@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
@@ -19,6 +20,7 @@ import cn.edu.ubaa.plus.ui.theme.ubaaLiquidGlass
 enum class BottomNavTab {
   HOME,
   REGULAR,
+  CAMPUS,
   PROFILE,
 }
 
@@ -70,15 +72,22 @@ fun BottomNavigation(
                 imageVector =
                     if (currentTab == BottomNavTab.REGULAR) Icons.AutoMirrored.Filled.List
                     else Icons.AutoMirrored.Outlined.List,
-                contentDescription = "功能",
+                contentDescription = "学习",
             )
           },
-          label = { Text("功能") },
+          label = { Text("学习") },
           selected = currentTab == BottomNavTab.REGULAR,
           onClick = { onTabSelected(BottomNavTab.REGULAR) },
           colors = itemColors,
       )
 
+      NavigationBarItem(
+          icon = { Icon(Icons.Default.LocationCity, contentDescription = "校园") },
+          label = { Text("校园") },
+          selected = currentTab == BottomNavTab.CAMPUS,
+          onClick = { onTabSelected(BottomNavTab.CAMPUS) },
+          colors = itemColors,
+      )
       NavigationBarItem(
           icon = {
             Icon(

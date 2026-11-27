@@ -77,6 +77,9 @@ internal class LocalSigninApiBackend : SigninApiBackend {
     return getTodayClasses(allowRetry = true, strict = false)
   }
 
+  override suspend fun getClassesForDate(date: String): Result<SigninStatusResponse> =
+      getTodayClasses(true, true, date)
+
   override suspend fun getTodayClassesStrict(): Result<SigninStatusResponse> {
     return getTodayClasses(allowRetry = true, strict = true)
   }
@@ -84,6 +87,7 @@ internal class LocalSigninApiBackend : SigninApiBackend {
   private suspend fun getTodayClasses(
       allowRetry: Boolean,
       strict: Boolean,
+      date: String = currentSigninDate(),
   ): Result<SigninStatusResponse> {
     val authSession =
         LocalAuthSessionStore.get() ?: return Result.failure(localUnauthenticatedApiException())
@@ -102,7 +106,7 @@ internal class LocalSigninApiBackend : SigninApiBackend {
           ) {
             header("sessionId", signinSession.sessionId)
             parameter("id", signinSession.userId)
-            parameter("dateStr", currentSigninDate())
+            parameter("dateStr", date)
           }
       if (response.status != HttpStatusCode.OK) {
         return if (strict) {
@@ -116,7 +120,8 @@ internal class LocalSigninApiBackend : SigninApiBackend {
         if (allowRetry) {
           invalidateSession(authSession.studentId())
           val refreshed = runCatching { currentSession(authSession.studentId()) }.getOrNull()
-          if (refreshed != null) return getTodayClasses(allowRetry = false, strict = strict)
+          if (refreshed != null)
+              return getTodayClasses(allowRetry = false, strict = strict, date = date)
         }
         return if (strict) {
           Result.failure(ApiCallException("智慧教室签到状态查询失败", code = "signin_status_failed"))

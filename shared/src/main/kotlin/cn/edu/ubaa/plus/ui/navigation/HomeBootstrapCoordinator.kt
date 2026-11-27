@@ -51,6 +51,7 @@ internal class HomeBootstrapCoordinator(private val scope: CoroutineScope) {
           try {
             supervisorScope {
               listOf(
+                      launch { actions.loadLibBook(forceRefresh) },
                       launch { actions.loadTodaySchedule(forceRefresh) },
                       launch { actions.loadSignin(forceRefresh) },
                       launch { actions.loadSpoc(forceRefresh) },
@@ -58,7 +59,6 @@ internal class HomeBootstrapCoordinator(private val scope: CoroutineScope) {
                       launch { actions.loadBykc(forceRefresh) },
                       launch { actions.loadCgyy(forceRefresh) },
                       launch { actions.loadVenueOrders(forceRefresh) },
-                      launch { actions.loadLibBook(forceRefresh) },
                       launch { actions.loadYgdk(forceRefresh) },
                       launch { actions.checkGradeScores(forceRefresh) },
                   )

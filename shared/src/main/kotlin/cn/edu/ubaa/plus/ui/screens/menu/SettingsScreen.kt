@@ -400,6 +400,18 @@ fun SettingsScreen(
       }
     }
     item {
+      SettingsSection(title = "待办区显示") {
+        (HomeTodoSource.entries.map { it.name to it.label } + ("LIBBOOK" to "图书馆座位")).forEach {
+            (id, label) ->
+          cn.edu.ubaa.plus.ui.common.components.UbaaToggleRow(
+              label = label,
+              checked = id !in preferences.hiddenTodoSources,
+              onCheckedChange = { AppPreferencesStore.setTodoSourceVisible(id, it) },
+          )
+        }
+      }
+    }
+    item {
       SettingsSection(title = "桌面小组件") {
         Text("显示模式", style = MaterialTheme.typography.bodyLarge)
         UbaaSegmentedTabs(

@@ -27,17 +27,19 @@ fun UbaaPullToRefresh(
     modifier: Modifier = Modifier,
     indicatorBackground: Color = MaterialTheme.colorScheme.surface,
     indicatorContent: Color = MaterialTheme.colorScheme.primary,
+    showIndicator: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
   val state = rememberPullRefreshState(refreshing = refreshing, onRefresh = onRefresh)
   Box(modifier = modifier.fillMaxSize().pullRefresh(state)) {
     content()
-    PullRefreshIndicator(
-        refreshing = refreshing,
-        state = state,
-        modifier = Modifier.align(Alignment.TopCenter),
-        backgroundColor = indicatorBackground,
-        contentColor = indicatorContent,
-    )
+    if (showIndicator)
+        PullRefreshIndicator(
+            refreshing = refreshing,
+            state = state,
+            modifier = Modifier.align(Alignment.TopCenter),
+            backgroundColor = indicatorBackground,
+            contentColor = indicatorContent,
+        )
   }
 }

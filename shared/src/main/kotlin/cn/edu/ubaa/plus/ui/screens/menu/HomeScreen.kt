@@ -5,16 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -53,10 +50,8 @@ import cn.edu.ubaa.plus.model.dto.SigninClassDto
 import cn.edu.ubaa.plus.model.dto.TodayClass
 import cn.edu.ubaa.plus.model.format.formatUbaaDate
 import cn.edu.ubaa.plus.ui.common.components.UbaaAlertDialog
-import cn.edu.ubaa.plus.ui.common.components.UbaaButton
 import cn.edu.ubaa.plus.ui.common.components.UbaaConfirmAction
 import cn.edu.ubaa.plus.ui.common.components.UbaaIconAction
-import cn.edu.ubaa.plus.ui.common.components.UbaaProgressIndicator
 import cn.edu.ubaa.plus.ui.common.components.UbaaPullToRefresh
 import cn.edu.ubaa.plus.ui.common.components.UbaaStatusBadge
 import cn.edu.ubaa.plus.ui.common.components.UbaaTextButton
@@ -80,7 +75,7 @@ internal fun HomeScreen(
     isLoading: Boolean,
     isRefreshing: Boolean,
     error: String?,
-    todoItems: List<HomeTodoItem>,
+    allTodoItems: List<HomeTodoItem>,
     todoLoading: Boolean,
     todoLoadingSources: List<HomeTodoSource>,
     todoFailedSources: List<HomeTodoSource>,
@@ -88,7 +83,7 @@ internal fun HomeScreen(
     signinLoading: Boolean,
     signinError: String?,
     signingCourseId: String?,
-    libBookBooking: LibBookBookingDto?,
+    allLibBookBooking: LibBookBookingDto?,
     libBookSubmitting: Boolean,
     libBookCanceling: Boolean,
     libBookLoading: Boolean,
@@ -99,11 +94,13 @@ internal fun HomeScreen(
     onOpenScoresClick: () -> Unit,
     onDismissScoreNotice: () -> Unit,
     onTodoClick: (HomeTodoItem) -> Unit,
-    onSigninClick: (String) -> Unit,
     onLibBookAction: (LibBookBookingDto, LibBookCardAction) -> Unit,
     onOpenLibBookBookings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+  val preferences by cn.edu.ubaa.plus.api.storage.AppPreferencesStore.state.collectAsState()
+  val todoItems = allTodoItems.filter { it.source.name !in preferences.hiddenTodoSources }
+  val libBookBooking = allLibBookBooking.takeIf { "LIBBOOK" !in preferences.hiddenTodoSources }
   val today = libBookNow.date
   val todayEntries =
       homeCourseEntries(todayClasses, signinClasses, !signinLoading && signinError == null)
@@ -129,7 +126,8 @@ internal fun HomeScreen(
           )
       else todayEntries
   UbaaPullToRefresh(
-      refreshing = isRefreshing,
+      refreshing = false,
+      showIndicator = false,
       onRefresh = {
         onRefresh()
         if (tomorrow) scheduleViewModel.loadPreview(displayDate, force = true)
@@ -152,9 +150,7 @@ internal fun HomeScreen(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
             )
-            if (scheduleLoading && courseEntries.isEmpty()) {
-              HomeSectionLoadingChip(text = "加载中")
-            }
+
             Spacer(modifier = Modifier.weight(1f))
             Text(
                 text = formatUbaaDate(displayDate),
@@ -186,13 +182,7 @@ internal fun HomeScreen(
                   },
               )
             }
-        scheduleLoading && courseEntries.isEmpty() ->
-            item {
-              HomeLoadingCard(
-                  title = "${dayLabel}课表正在后台加载",
-                  subtitle = "课程安排会在这里补齐，不影响先浏览主页其他内容。",
-              )
-            }
+        scheduleLoading && courseEntries.isEmpty() -> item { Spacer(Modifier.height(64.dp)) }
         courseEntries.isEmpty() && !scheduleLoading ->
             item {
               HomeEmptyCard(
@@ -210,8 +200,12 @@ internal fun HomeScreen(
                   preview = tomorrow,
                   isSigningIn =
                       signingCourseId != null && signingCourseId == entry.signin?.courseId,
-                  onSigninClick = onSigninClick,
-                  onClick = { selectedCourseInfo = entry.course.toCourseDetailInfo(displayDate) },
+                  onClick = {
+                    selectedCourseInfo =
+                        entry.course
+                            .toCourseDetailInfo(displayDate)
+                            .copy(signinCourseSchedId = entry.signin?.courseId)
+                  },
               )
             }
       }
@@ -231,16 +225,6 @@ internal fun HomeScreen(
                   text = "待办区",
                   style = MaterialTheme.typography.titleLarge,
                   fontWeight = FontWeight.Bold,
-              )
-              if (todoLoading) {
-                HomeSectionLoadingChip(text = "后台加载中")
-              }
-            }
-            if (todoLoadingSummary.isNotBlank()) {
-              Text(
-                  text = "正在加载 $todoLoadingSummary",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
           }
@@ -271,28 +255,8 @@ internal fun HomeScreen(
         }
       }
 
-      if (todoFailedSources.isNotEmpty()) {
-        item {
-          HomeInfoBanner(
-              message = "部分内容加载失败：${todoFailedSources.joinToString("、") { it.label }}，已显示其余待办。",
-          )
-        }
-      }
-
-      if (todoItems.isEmpty() && !todoLoading) {
+      if (todoItems.isEmpty() && libBookBooking == null && !todoLoading) {
         item { HomeEmptyCard(title = "当前没有待办", subtitle = "近期事项都处理得很干净。") }
-      } else if (todoItems.isEmpty()) {
-        item {
-          HomeLoadingCard(
-              title = "待办正在后台加载",
-              subtitle =
-                  if (todoLoadingSummary.isNotBlank()) {
-                    "正在同步 $todoLoadingSummary 的数据。"
-                  } else {
-                    "待办数据会在这里逐步补齐。"
-                  },
-          )
-        }
       } else {
         items(todoItems) { todoItem ->
           HomeTodoCard(item = todoItem, onClick = { onTodoClick(todoItem) })
@@ -341,59 +305,12 @@ internal fun HomeScreen(
 }
 
 @Composable
-private fun HomeSectionLoadingChip(text: String) {
-  Surface(
-      color = MaterialTheme.colorScheme.primaryContainer,
-      contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-      shape = MaterialTheme.shapes.small,
-  ) {
-    Row(
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-      UbaaProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
-      Text(text = text, style = MaterialTheme.typography.labelSmall)
-    }
-  }
-}
-
-@Composable
-private fun HomeLoadingCard(title: String, subtitle: String) {
-  Card(
-      modifier = Modifier.ubaaGlassSurface().fillMaxWidth(),
-      colors = ubaaGlassCardColors(),
-  ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-      UbaaProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
-  }
-}
-
-@Composable
 internal fun TodayClassCard(
     todayClass: TodayClass,
     signin: SigninClassDto?,
     now: LocalDateTime,
     attendanceKnown: Boolean,
     isSigningIn: Boolean,
-    onSigninClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
     preview: Boolean = false,
@@ -432,14 +349,6 @@ internal fun TodayClassCard(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
-        UbaaButton(
-            onClick = { signin?.let { onSigninClick(it.courseId) } },
-            enabled = signin != null && status == HomeCourseStatus.PENDING && !isSigningIn,
-            modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 72.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-          Text(if (isSigningIn) "签到中…" else "签到")
-        }
       }
       FlowRow(
           horizontalArrangement = Arrangement.spacedBy(12.dp),
