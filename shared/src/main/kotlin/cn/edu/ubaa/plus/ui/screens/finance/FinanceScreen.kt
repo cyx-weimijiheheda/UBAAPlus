@@ -3,6 +3,7 @@ package cn.edu.ubaa.plus.ui.screens.finance
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -145,6 +146,30 @@ internal fun FinanceScreen(model: FinanceViewModel, onOpenUrl: (String) -> Unit)
     UbaaAlertDialog(
         onDismissRequest = { selected = null },
         title = { Text(entry.project ?: "收入详情") },
+        titleActions = {
+          val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+          cn.edu.ubaa.plus.ui.common.components.UbaaIconAction(
+              onClick = {
+                clipboard.setText(
+                    androidx.compose.ui.text.AnnotatedString(
+                        listOfNotNull(
+                                entry.project,
+                                entry.description,
+                                "应发金额：${financeYuan(entry.amountCents)}",
+                                "扣税：${financeYuan(entry.taxCents)}",
+                                "实发金额：${financeYuan(entry.paidCents)}",
+                                entry.taxRate?.let { "税率：$it" },
+                                entry.recordedDate?.let { "录入日期：$it" },
+                                "所属年月：${financeMonth(entry)}",
+                            )
+                            .joinToString("\n")
+                    )
+                )
+              },
+              description = "复制收入详情",
+              icon = androidx.compose.material.icons.Icons.Default.ContentCopy,
+          )
+        },
         confirmButton = {},
         text = {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

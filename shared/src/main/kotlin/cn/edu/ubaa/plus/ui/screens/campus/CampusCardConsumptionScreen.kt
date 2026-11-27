@@ -1,11 +1,13 @@
 package cn.edu.ubaa.plus.ui.screens.campus
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -216,7 +218,35 @@ internal fun ConsumptionDateDialog(
 
 @Composable
 private fun ConsumptionTradeCard(trade: CampusCardTrade) {
+  var showDetail by remember { mutableStateOf(false) }
+  val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+  val detail =
+      listOfNotNull(
+              trade.merchant,
+              trade.title,
+              "时间：${trade.dateTime}",
+              "金额：${trade.amount} 元",
+              trade.balance?.let { "余额：$it 元" },
+          )
+          .filter { it.isNotBlank() }
+          .joinToString("\n")
+  if (showDetail)
+      UbaaAlertDialog(
+          onDismissRequest = { showDetail = false },
+          title = { Text("消费详情") },
+          text = { Text(detail) },
+          titleActions = {
+            UbaaIconAction(
+                onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(detail)) },
+                description = "复制消费详情",
+                icon = Icons.Default.ContentCopy,
+            )
+          },
+          confirmButton = {},
+      )
+
   UbaaSectionCard(
+      modifier = Modifier.clickable { showDetail = true },
       title = trade.merchant.ifBlank { trade.title.ifBlank { "校园卡消费" } },
       trailing = {
         Text(

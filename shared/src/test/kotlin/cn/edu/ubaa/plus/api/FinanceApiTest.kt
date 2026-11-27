@@ -112,6 +112,16 @@ class FinanceApiTest {
   }
 
   @Test
+  fun `WebVPN 网关相对跳转恢复到原站路径`() = runTest {
+    configure(ConnectionMode.WEBVPN)
+    val wrapped = localUpstreamUrl("https://icw.buaa.edu.cn/Newindex.aspx")
+    assertEquals(
+        "https://icw.buaa.edu.cn/Newindex.aspx",
+        financeRedirect("https://icw.buaa.edu.cn/checkbuaa.aspx", Url(wrapped).encodedPath),
+    )
+  }
+
+  @Test
   fun bothRoutesReadCompletePagesPreserveZeroAndDoNotCacheCredentialsOrUnneededIdentity() =
       runTest {
         for (selected in listOf(ConnectionMode.DIRECT, ConnectionMode.WEBVPN)) {

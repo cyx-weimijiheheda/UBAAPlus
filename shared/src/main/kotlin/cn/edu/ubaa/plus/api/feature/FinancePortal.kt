@@ -32,6 +32,12 @@ internal fun financeTarget(raw: String): String {
   return "https://${uri.host}${uri.rawPath}" + (uri.rawQuery?.let { "?$it" } ?: "")
 }
 
+internal fun financeRedirect(base: String, location: String): String {
+  val gatewayRelative = Regex("^/https?(?:-[0-9]+)?/").containsMatchIn(location)
+  val origin = if (gatewayRelative) localUpstreamUrl(base) else base
+  return financeTarget(URI(origin).resolve(location).toString())
+}
+
 /** Route-bound transient handoff values never enter settings or the data cache. */
 internal class FinancePortal : AutoCloseable {
   private val client = LocalUpstreamClientProvider.newNoRedirectClient()
@@ -52,7 +58,7 @@ internal class FinancePortal : AutoCloseable {
     val response = client.get(localUpstreamUrl(target)) { attributes.put(LocalPrivateRead, true) }
     val redirect =
         response.headers[HttpHeaders.Location]?.let {
-          runCatching { URI(localUpstreamUrl(target)).resolve(it) }.getOrNull()
+          runCatching { URI(target).resolve(LocalWebVpnSupport.fromWebVpnUrl(it)) }.getOrNull()
         }
     if (
         cn.edu.ubaa.plus.api.ConnectionRuntime.currentMode() ==
@@ -77,7 +83,7 @@ internal class FinancePortal : AutoCloseable {
       val response = get(target)
       if (response.status.value in setOf(301, 302, 303, 307, 308)) {
         val location = response.headers[HttpHeaders.Location] ?: throw ApiCallException("财务登录跳转缺失")
-        target = financeTarget(URI(localUpstreamUrl(target)).resolve(location).toString())
+        target = financeRedirect(target, location)
       } else if (
           response.status == HttpStatusCode.OK &&
               URI(target).path == "/Newindex.aspx" &&
@@ -100,12 +106,9 @@ internal class FinancePortal : AutoCloseable {
     if (response.status.value !in setOf(301, 302, 303, 307, 308))
         throw ApiCallException("财务查询登录跳转异常")
     val location =
-        financeTarget(
-            URI(localUpstreamUrl(jump))
-                .resolve(
-                    response.headers[HttpHeaders.Location] ?: throw ApiCallException("财务登录信息缺失")
-                )
-                .toString()
+        financeRedirect(
+            jump,
+            response.headers[HttpHeaders.Location] ?: throw ApiCallException("财务登录信息缺失"),
         )
     val url = Url(location)
     if (url.host != "chaxun.icw.buaa.edu.cn" || url.encodedPath != "/gxzhcxzhb/login")
