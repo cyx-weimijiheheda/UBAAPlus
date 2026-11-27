@@ -17,6 +17,8 @@ class FinanceApiTest {
   private var emptySecond = false
   private var duplicate = false
   private var expired = 0
+  private var gatewayActivations = 0
+  private var rejectGateway = false
   private var logins = 0
   private var mode = ConnectionMode.DIRECT
 
@@ -58,9 +60,17 @@ class FinanceApiTest {
                     ),
                 )
             when (url.encodedPath) {
+              "/token-login" -> hop("https://d.buaa.edu.cn/")
+              "/" -> respond("<html>gateway</html>")
               "/login" -> {
-                assertEquals("http://icw.buaa.edu.cn/checkbuaa.aspx", url.parameters["service"])
-                hop("http://icw.buaa.edu.cn/checkbuaa.aspx?ticket=synthetic")
+                if (url.parameters["service"] == "https://d.buaa.edu.cn/login?cas_login=true") {
+                  gatewayActivations++
+                  if (rejectGateway) respond("<input name=\"execution\" value=\"fixture\">")
+                  else hop("https://d.buaa.edu.cn/token-login?ticket=fixture-gateway")
+                } else {
+                  assertEquals("http://icw.buaa.edu.cn/checkbuaa.aspx", url.parameters["service"])
+                  hop("http://icw.buaa.edu.cn/checkbuaa.aspx?ticket=synthetic")
+                }
               }
               "/checkbuaa.aspx" -> hop("http://icw.buaa.edu.cn/Newindex.aspx")
               "/Newindex.aspx" ->
@@ -109,6 +119,26 @@ class FinanceApiTest {
         followRedirects = redirects
       }
     }
+  }
+
+  @Test
+  fun `WebVPN 查询前激活独立网关会话`() = runTest {
+    configure(ConnectionMode.WEBVPN)
+    assertTrue(FinanceApi().incomes().isSuccess)
+    assertEquals(1, gatewayActivations)
+  }
+
+  @Test
+  fun `网关仍为登录页时不继续财务票据交换`() = runTest {
+    configure(ConnectionMode.WEBVPN)
+    rejectGateway = true
+    val result = LocalFinanceBackend().incomes()
+    assertTrue(result.isFailure)
+    assertEquals(
+        "unauthenticated",
+        (result.exceptionOrNull() as cn.edu.ubaa.plus.api.auth.ApiCallException).code,
+    )
+    assertEquals(0, logins)
   }
 
   @Test

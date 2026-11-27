@@ -73,10 +73,54 @@ internal class FinancePortal : AutoCloseable {
     return response
   }
 
+  /** The gateway has its own CAS session, independent of UC and the finance portal. */
+  private suspend fun activateGateway() {
+    if (scope.mode != cn.edu.ubaa.plus.api.ConnectionMode.WEBVPN) return
+    val root = "https://d.buaa.edu.cn/"
+    var current =
+        localUpstreamUrl(
+            "https://sso.buaa.edu.cn/login?service=https%3A%2F%2Fd.buaa.edu.cn%2Flogin%3Fcas_login%3Dtrue"
+        )
+    repeat(12) {
+      checkSession()
+      val direct = Url(LocalWebVpnSupport.fromWebVpnUrl(current))
+      val allowed =
+          direct.protocol.name == "https" &&
+              direct.user.isNullOrEmpty() &&
+              direct.password.isNullOrEmpty() &&
+              ((direct.host == "sso.buaa.edu.cn" && direct.encodedPath == "/login") ||
+                  (direct.host == "d.buaa.edu.cn" &&
+                      direct.encodedPath in setOf("/", "/login", "/token-login")))
+      if (!allowed) throw ApiCallException("WebVPN 网关认证跳转异常", code = "finance_gateway_redirect")
+      val response = client.get(current) { attributes.put(LocalPrivateRead, true) }
+      if (response.status.value in setOf(301, 302, 303, 307, 308)) {
+        if (direct.host == "d.buaa.edu.cn" && direct.encodedPath == "/token-login") {
+          current = root
+        } else {
+          val location =
+              response.headers[HttpHeaders.Location]
+                  ?: throw ApiCallException("WebVPN 网关缺少认证跳转", code = "unauthenticated")
+          val absolute = URI(current).resolve(location).toString()
+          current = LocalWebVpnSupport.normalizeRedirectUrl(absolute)
+        }
+      } else if (
+          response.status == HttpStatusCode.OK &&
+              current == root &&
+              org.jsoup.Jsoup.parse(response.bodyAsText()).select("input[name=execution]").isEmpty()
+      ) {
+        return
+      } else {
+        throw ApiCallException("WebVPN 网关会话未建立，请重新登录后重试财务查询", code = "unauthenticated")
+      }
+    }
+    throw ApiCallException("WebVPN 网关认证跳转次数过多", code = "finance_gateway_redirect")
+  }
+
   suspend fun openHome(): String {
     home?.let {
       return it
     }
+    activateGateway()
     var target =
         "https://sso.buaa.edu.cn/login?service=http%3A%2F%2Ficw.buaa.edu.cn%2Fcheckbuaa.aspx"
     repeat(12) {
