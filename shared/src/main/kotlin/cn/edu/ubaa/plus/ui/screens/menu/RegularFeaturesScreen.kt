@@ -76,7 +76,7 @@ internal fun regularFeatureItems(): List<FeatureItem> =
         FeatureItem(
             id = "iclass",
             title = "智慧教室",
-            description = "扫码签到与考勤查询",
+            description = "课程二维码与考勤查询",
             icon = Icons.Default.CoPresent,
             webUrl = "https://spoc.buaa.edu.cn/bhspoc/#/pages/main/index1",
         ),

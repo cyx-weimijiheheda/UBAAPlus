@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -488,7 +487,7 @@ private fun SeatGrid(
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
         rowSeats.forEach { seat ->
           val selected = seat.id == selectedSeatId
-          ElevatedCard(
+          Card(
               modifier =
                   Modifier.ubaaGlassSurface(shape = RoundedCornerShape(8.dp))
                       .weight(1f)
@@ -496,7 +495,7 @@ private fun SeatGrid(
                       .clickable { onSeatClick(seat.id) },
               shape = RoundedCornerShape(8.dp),
               colors =
-                  CardDefaults.elevatedCardColors(
+                  CardDefaults.cardColors(
                       containerColor =
                           if (selected)
                               MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)

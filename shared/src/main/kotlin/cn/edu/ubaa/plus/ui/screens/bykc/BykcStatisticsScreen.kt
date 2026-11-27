@@ -20,8 +20,8 @@ import cn.edu.ubaa.plus.ui.common.components.UbaaEmptyState
 import cn.edu.ubaa.plus.ui.common.components.UbaaErrorState
 import cn.edu.ubaa.plus.ui.common.components.UbaaLoadingState
 import cn.edu.ubaa.plus.ui.common.components.UbaaPullToRefresh
+import cn.edu.ubaa.plus.ui.common.components.UbaaSectionCard
 import cn.edu.ubaa.plus.ui.common.components.UbaaToastEffect
-import cn.edu.ubaa.plus.ui.theme.ubaaGlassCardColors
 import cn.edu.ubaa.plus.ui.theme.ubaaGlassSurface
 
 @Composable
@@ -86,17 +86,15 @@ fun BykcStatisticsScreen(viewModel: BykcViewModel) {
 
           // 统计报表
           item {
-            Card(
-                colors = ubaaGlassCardColors(),
-                modifier = Modifier.ubaaGlassSurface().fillMaxWidth(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            ) {
-              Column {
+            UbaaSectionCard(contentPadding = PaddingValues(0.dp)) {
+              Column(Modifier.fillMaxWidth()) {
                 // 表头
                 Row(
                     modifier =
                         Modifier.fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            )
                             .padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -124,7 +122,7 @@ fun BykcStatisticsScreen(viewModel: BykcViewModel) {
 
                 HorizontalDivider()
 
-                Column {
+                Column(Modifier.fillMaxWidth()) {
                   stats.categories.forEach { category ->
                     BykcStatRow(category)
                     HorizontalDivider(

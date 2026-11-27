@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -205,7 +205,7 @@ private fun FeatureOrderRow(
     onVisibilityChange: (Boolean) -> Unit,
 ) {
   Card(
-      modifier = Modifier.ubaaGlassSurface().fillMaxWidth().height(RowHeight),
+      modifier = Modifier.ubaaGlassSurface().fillMaxWidth(),
       colors =
           CardDefaults.cardColors(
               containerColor =
@@ -214,7 +214,10 @@ private fun FeatureOrderRow(
           ),
   ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        modifier =
+            Modifier.fillMaxWidth()
+                .heightIn(min = RowHeight)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

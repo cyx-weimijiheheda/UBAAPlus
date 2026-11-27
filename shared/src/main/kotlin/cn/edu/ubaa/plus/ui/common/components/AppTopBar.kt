@@ -52,17 +52,12 @@ fun AppTopBar(
                     onClick = onWarningClick,
                     modifier = Modifier.semantics { contentDescription = "查看加载问题" },
                 ) {
-                  Surface(
+                  Text(
+                      "!",
                       color = Color(0xFFE0AA32),
-                      shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
-                  ) {
-                    Text(
-                        "!",
-                        color = Color.Black,
-                        modifier = Modifier.size(22.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                  }
+                      style = MaterialTheme.typography.titleLarge,
+                      fontWeight = FontWeight.Bold,
+                  )
                 }
             else if (loading)
                 UbaaProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
