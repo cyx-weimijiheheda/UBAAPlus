@@ -75,6 +75,7 @@ import cn.edu.ubaa.plus.ui.screens.libbook.selectCurrentLibBookBooking
 import cn.edu.ubaa.plus.ui.screens.library.LibraryBorrowViewModel
 import cn.edu.ubaa.plus.ui.screens.menu.*
 import cn.edu.ubaa.plus.ui.screens.schedule.ScheduleViewModel
+import cn.edu.ubaa.plus.ui.screens.signin.IclassScannedCodeDialog
 import cn.edu.ubaa.plus.ui.screens.signin.SigninViewModel
 import cn.edu.ubaa.plus.ui.screens.spoc.SpocViewModel
 import cn.edu.ubaa.plus.ui.screens.venue.VenueMembershipCodeDialog
@@ -311,6 +312,11 @@ private fun MainAppContent(
   val genericScanLauncher =
       rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.takeIf { it.isNotBlank() }?.let { scanResult = it }
+      }
+  var attendanceScanResult by remember(userData.schoolid) { mutableStateOf<String?>(null) }
+  val attendanceScanLauncher =
+      rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.takeIf { it.isNotBlank() }?.let { attendanceScanResult = it }
       }
   val evaluationViewModel: EvaluationViewModel? =
       if (currentScreen == AppScreen.EVALUATION) {
@@ -1275,6 +1281,19 @@ private fun MainAppContent(
                 UbaaIconButton(onClick = { showVenueMembershipCodeDialog = true }) {
                   Icon(Icons.Default.QrCode2, contentDescription = "会员预约码")
                 }
+              } else if (currentScreen == AppScreen.ICLASS_HOME && isAuthenticated) {
+                UbaaIconButton(
+                    onClick = {
+                      attendanceScanLauncher.launch(
+                          ScanOptions()
+                              .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                              .setPrompt("扫描课堂签到二维码")
+                              .setBeepEnabled(false)
+                      )
+                    }
+                ) {
+                  Icon(Icons.Default.QrCodeScanner, contentDescription = "扫描课堂二维码")
+                }
               } else if (currentScreen == AppScreen.HOME || currentScreen == AppScreen.REGULAR) {
                 UbaaIconButton(onClick = { genericScanLauncher.launch(genericScanOptions) }) {
                   Icon(Icons.Default.QrCodeScanner, contentDescription = "扫一扫")
@@ -1439,19 +1458,26 @@ private fun MainAppContent(
       }
     }
 
+    attendanceScanResult
+        ?.takeIf { isAuthenticated }
+        ?.let { content ->
+          IclassScannedCodeDialog(
+              content = content,
+              onConfirmed = { signinViewModel.ensureTodayLoaded(forceRefresh = true) },
+              onDismiss = { attendanceScanResult = null },
+          )
+        }
+
     scanResult?.let { content ->
-      val signinCode = parseIclassSigninPayload(content)
-      if (signinCode != null || content.contains("stu_scan_sign.action", ignoreCase = true)) {
-        UbaaAlertDialog(
-            onDismissRequest = { scanResult = null },
-            title = { Text("智慧教室上课二维码") },
-            text = {
-              Text(
-                  if (signinCode != null) "已识别课堂二维码。请在智慧教室官方应用中扫描原二维码完成签到。"
-                  else "二维码缺少有效的签到信息，请使用课堂展示的原二维码。"
-              )
-            },
-            confirmButton = {},
+      if (
+          isAuthenticated &&
+              (parseIclassSigninPayload(content) != null ||
+                  content.contains("stu_scan_sign.action", ignoreCase = true))
+      ) {
+        IclassScannedCodeDialog(
+            content = content,
+            onConfirmed = { signinViewModel.ensureTodayLoaded(forceRefresh = true) },
+            onDismiss = { scanResult = null },
         )
       } else {
         QrScanResultDialog(
