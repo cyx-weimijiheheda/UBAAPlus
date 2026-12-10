@@ -15,8 +15,9 @@ import kotlinx.coroutines.CancellationException
  *
  * 探测失败不影响普通 SSO 登录结果：CAS 会话仍然有效，只是课堂授权不可用。
  */
-internal class SchoolSigninAuthProbe(
-    private val binding: IbuaaBinding,
+class SchoolSigninAuthProbe(
+    /** 原生会话来源；为 null 表示当前无法建立会话（例如未保存凭据）。 */
+    private val binding: IbuaaBinding?,
     private val onUpdate: (Capability, List<MissingCondition>) -> Unit = { capability, missing ->
       SchoolSigninAuth.update(capability, missing)
     },
@@ -37,7 +38,7 @@ internal class SchoolSigninAuthProbe(
     }
     val session =
         try {
-          binding.session(account, route)
+          binding?.session(account, route)
         } catch (cancelled: CancellationException) {
           throw cancelled
         } catch (error: Exception) {
@@ -64,9 +65,10 @@ internal class SchoolSigninAuthProbe(
     if (!SchoolSigninAuth.allowsNativeSubmit() && SchoolSigninAuth.probe() != Capability.EXPIRED) {
       return false
     }
+    val active = binding ?: return false
     return runCatching {
-          binding.invalidate(account, route)
-          binding.session(account, route) != null
+          active.invalidate(account, route)
+          active.session(account, route) != null
         }
         .onSuccess { recovered ->
           if (recovered) SchoolSigninAuth.update(Capability.AVAILABLE, emptyList())
@@ -82,6 +84,6 @@ internal class SchoolSigninAuthProbe(
   /** 登录取消、退出或切换账号时清理授权结论与缓存会话。 */
   suspend fun clear() {
     SchoolSigninAuth.reset()
-    binding.reset()
+    binding?.reset()
   }
 }

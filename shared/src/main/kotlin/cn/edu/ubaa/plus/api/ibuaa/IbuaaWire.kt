@@ -158,4 +158,4 @@ internal object IbuaaWire {
 }
 
 /** i 北航原生协议出错。 */
-internal class IbuaaProtocolException(message: String) : Exception(message)
+class IbuaaProtocolException(message: String) : Exception(message)

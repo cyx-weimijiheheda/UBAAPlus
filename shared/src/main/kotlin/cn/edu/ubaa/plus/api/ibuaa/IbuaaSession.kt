@@ -15,7 +15,7 @@ import java.util.UUID
  * 通过企业客户端配置接口拿到 corp_id 与登录公钥，再用原生命令完成握手： `5006` 密码登录 → `3004` 取会话票据 → `10` 取会话密钥 → `2251` 校验收登录态 →
  * `131` 换取 OAuth 回调。 这些命令沿用学校部署的客户端协议；不读写任何凭据之外的用户数据。
  */
-internal class IbuaaSession(
+class IbuaaSession(
     private val client: HttpClient,
     val userId: Long,
     val corpId: Long,

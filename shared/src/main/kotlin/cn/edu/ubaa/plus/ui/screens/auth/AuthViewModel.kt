@@ -8,6 +8,9 @@ import cn.edu.ubaa.plus.api.auth.ApiCallException
 import cn.edu.ubaa.plus.api.auth.AuthService
 import cn.edu.ubaa.plus.api.auth.CaptchaRequiredClientException
 import cn.edu.ubaa.plus.api.auth.UserService
+import cn.edu.ubaa.plus.api.ibuaa.IbuaaBinding
+import cn.edu.ubaa.plus.api.local.LocalUpstreamClientProvider
+import cn.edu.ubaa.plus.api.signin.SchoolSigninAuthProbe
 import cn.edu.ubaa.plus.api.storage.AuthTokensStore
 import cn.edu.ubaa.plus.api.storage.CachedUserStore
 import cn.edu.ubaa.plus.api.storage.CredentialStore
@@ -25,6 +28,8 @@ import kotlinx.coroutines.launch
 class AuthViewModel(
     private val authService: AuthService = AuthService(),
     private val userService: UserService = UserService(),
+    /** 课堂授权探测；默认按学校原生会话链路准备。 */
+    private val schoolSigninAuthProbe: SchoolSigninAuthProbe = defaultSchoolSigninAuthProbe(),
 ) : ViewModel() {
   private var automaticRetryJob: Job? = null
   private var recoveryWanted = false
@@ -245,6 +250,9 @@ class AuthViewModel(
       form: LoginFormState,
   ) {
     recoveryWanted = false
+    // 登录成功后在后台探测课堂授权；结果只影响扫码签到能否走原生提交，
+    // 不阻塞登录流程，也不改变 CAS 会话。
+    probeSchoolSigninAuth(response.user.schoolid, form.rememberPassword)
     CachedUserStore.remember(response.user)
     _uiState.value =
         _uiState.value.copy(
@@ -262,6 +270,23 @@ class AuthViewModel(
     CredentialStore.setAutoLogin(form.rememberPassword)
     if (form.rememberPassword) CredentialStore.saveCredentials(form.username, form.password)
     else _loginForm.value = LoginFormState()
+  }
+
+  /**
+   * 探测课堂授权是否可用。
+   *
+   * 只有用户允许自动登录（记住密码）时才尝试建立 i 北航原生会话； 失败不影响登录结果，扫码会回退到官方智慧教室应用。
+   */
+  private fun probeSchoolSigninAuth(account: String, allowAutomatic: Boolean) {
+    val route = ConnectionRuntime.currentMode()?.name.orEmpty().ifBlank { "DIRECT" }
+    viewModelScope.launch {
+      runCatching { schoolSigninAuthProbe.probe(account, route, allowAutomatic) }
+    }
+  }
+
+  /** 登录取消、退出或切换账号时清理授权结论与缓存会话。 */
+  fun clearSchoolSigninAuth() {
+    viewModelScope.launch { runCatching { schoolSigninAuthProbe.clear() } }
   }
 
   private fun stopAutomaticRecovery() {
@@ -454,6 +479,8 @@ class AuthViewModel(
     val owner = _uiState.value.userData?.schoolid ?: ScheduleStore.account()
     CredentialStore.requireManualLogin()
     cancelAuthentication()
+    // 退出时作废课堂授权结论与原生会话，避免下一个账号沿用。
+    clearSchoolSigninAuth()
     initializationAttempted = false
     _uiState.value = AuthUiState(isLoading = true)
     viewModelScope.launch {
@@ -643,4 +670,18 @@ internal fun isTransientAuthenticationFailure(error: Throwable): Boolean {
       error is io.ktor.client.plugins.HttpRequestTimeoutException ||
       e?.status?.value?.let { it >= 500 || it == 429 } == true ||
       error.message.orEmpty().let { it.contains("超时") || it.contains("网络") || it.contains("暂时不可用") }
+}
+
+/** 默认的课堂授权探测：原生客户端 + 已保存凭据，按账号与路线隔离。 */
+private fun defaultSchoolSigninAuthProbe(): SchoolSigninAuthProbe {
+  val binding =
+      IbuaaBinding(
+          clientFactory = { LocalUpstreamClientProvider.shared() },
+          credentials = {
+            val username = CredentialStore.getUsername()?.takeIf { it.isNotBlank() }
+            val password = CredentialStore.getPassword()?.takeIf { it.isNotBlank() }
+            if (username != null && password != null) username to password else null
+          },
+      )
+  return SchoolSigninAuthProbe(binding)
 }

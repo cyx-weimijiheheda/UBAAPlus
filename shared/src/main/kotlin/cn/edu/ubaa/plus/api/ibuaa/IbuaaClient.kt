@@ -9,7 +9,7 @@ import io.ktor.client.statement.bodyAsText
  *
  * 复用学校部署的客户端配置与命令序列，只用于换取课堂签到所需的 OAuth 回调。 建立成功后由 [IbuaaBinding] 按账号与路线缓存，避免重复握手。
  */
-internal class IbuaaClient(
+class IbuaaClient(
     private val client: HttpClient,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {

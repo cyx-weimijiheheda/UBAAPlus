@@ -62,7 +62,7 @@ internal object IbuaaClientInfo {
 }
 
 /** 从配置接口解析出的企业配置。 */
-internal data class IbuaaConfig(val corpId: Long, val loginPublicKey: java.security.PublicKey)
+data class IbuaaConfig(val corpId: Long, val loginPublicKey: java.security.PublicKey)
 
 /** 解析配置响应：取 corp_id 与登录公钥。 */
 internal fun parseIbuaaConfig(body: String): IbuaaConfig {

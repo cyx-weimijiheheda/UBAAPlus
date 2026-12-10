@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.withLock
  *
  * 按「账号 + 连接路线」隔离：切换账号或路线后旧会话不再可用，登录取消与退出时整体清空。 会话材料只保存在内存，不写入磁盘，也不输出到日志。
  */
-internal class IbuaaBinding(
+class IbuaaBinding(
     private val clientFactory: () -> HttpClient,
     private val credentials: () -> Pair<String, String>?,
     private val clientFactoryForKey: () -> HttpClient = clientFactory,
