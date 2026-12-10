@@ -1,5 +1,6 @@
 package cn.edu.ubaa.plus.ui.screens.menu
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,12 +34,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -98,13 +101,31 @@ internal fun HomeScreen(
     onOpenLibBookBookings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-  val preferences by cn.edu.ubaa.plus.api.storage.AppPreferencesStore.state.collectAsState()
-  val todoItems = allTodoItems.filter { it.source.name !in preferences.hiddenTodoSources }
-  val libBookBooking = allLibBookBooking.takeIf { "LIBBOOK" !in preferences.hiddenTodoSources }
+  // 只读需要的两个字段：整份 preferences 变化（换主题等）不应让首页整页重组。
+  val hiddenTodoSources by remember {
+    derivedStateOf {
+      cn.edu.ubaa.plus.api.storage.AppPreferencesStore.state.value.hiddenTodoSources
+    }
+  }
+  val todoItems =
+      remember(allTodoItems, hiddenTodoSources) {
+        allTodoItems.filter { it.source.name !in hiddenTodoSources }
+      }
+  val libBookBooking =
+      remember(allLibBookBooking, hiddenTodoSources) {
+        allLibBookBooking.takeIf { "LIBBOOK" !in hiddenTodoSources }
+      }
   val today = libBookNow.date
+  // 课程条目要匹配签到、去重并按时间排序，成本不低；输入不变就不该重算。
+  val attendanceKnown = !signinLoading && signinError == null
   val todayEntries =
-      homeCourseEntries(todayClasses, signinClasses, !signinLoading && signinError == null)
-  val displayDate = homeScheduleDate(libBookNow, todayEntries.map { it.course })
+      remember(todayClasses, signinClasses, attendanceKnown) {
+        homeCourseEntries(todayClasses, signinClasses, attendanceKnown)
+      }
+  val displayDate =
+      remember(libBookNow, todayEntries) {
+        homeScheduleDate(libBookNow, todayEntries.map { it.course })
+      }
   val tomorrow = displayDate != today
   val preview by scheduleViewModel.previewScheduleState.collectAsState()
   LaunchedEffect(displayDate) { if (tomorrow) scheduleViewModel.loadPreview(displayDate) }
@@ -116,15 +137,18 @@ internal fun HomeScreen(
   var pendingLibBookAction by remember {
     mutableStateOf<Pair<LibBookBookingDto, LibBookCardAction>?>(null)
   }
-  val todoLoadingSummary = todoLoadingSources.joinToString("、") { it.label }
+  val todoLoadingSummary =
+      remember(todoLoadingSources) { todoLoadingSources.joinToString("、") { it.label } }
   val courseEntries =
-      if (tomorrow)
-          homeCourseEntries(
-              preview.classes.takeIf { preview.date == displayDate }.orEmpty(),
-              emptyList(),
-              false,
-          )
-      else todayEntries
+      remember(tomorrow, preview.classes, preview.date, displayDate, todayEntries) {
+        if (tomorrow)
+            homeCourseEntries(
+                preview.classes.takeIf { preview.date == displayDate }.orEmpty(),
+                emptyList(),
+                false,
+            )
+        else todayEntries
+      }
   UbaaPullToRefresh(
       refreshing = false,
       showIndicator = false,
@@ -182,7 +206,9 @@ internal fun HomeScreen(
                   },
               )
             }
-        scheduleLoading && courseEntries.isEmpty() -> item { Spacer(Modifier.height(64.dp)) }
+        // 加载时保留与课程卡等高的骨架，避免内容塌陷再撑开导致跳动。
+        scheduleLoading && courseEntries.isEmpty() ->
+            items(2) { index -> HomeCourseSkeleton(isFirst = index == 0) }
         courseEntries.isEmpty() && !scheduleLoading ->
             item {
               HomeEmptyCard(
@@ -211,22 +237,23 @@ internal fun HomeScreen(
       }
 
       item {
+        // 加载指示叠进标题行：不占额外高度，加载前后列表不会纵向跳动。
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-          Column {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                  text = "待办区",
-                  style = MaterialTheme.typography.titleLarge,
-                  fontWeight = FontWeight.Bold,
-              )
-            }
+          Text(
+              text = "待办区",
+              style = MaterialTheme.typography.titleLarge,
+              fontWeight = FontWeight.Bold,
+          )
+          if (todoLoading && todoLoadingSummary.isNotBlank()) {
+            Text(
+                text = "正在加载$todoLoadingSummary",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
         }
       }
@@ -300,6 +327,38 @@ internal fun HomeScreen(
               icon = Icons.Default.Close,
           )
         },
+    )
+  }
+}
+
+/**
+ * 课程卡骨架。
+ *
+ * 高度与真实卡片一致，加载完成时不会产生跳变；只画一层磨砂底，不显示文字。
+ */
+@Composable
+private fun HomeCourseSkeleton(isFirst: Boolean) {
+  Column(
+      modifier =
+          Modifier.ubaaGlassSurface()
+              .fillMaxWidth()
+              .height(if (isFirst) 96.dp else 84.dp)
+              .padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Box(
+        modifier =
+            Modifier.fillMaxWidth(0.55f)
+                .height(16.dp)
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+    )
+    Box(
+        modifier =
+            Modifier.fillMaxWidth(0.35f)
+                .height(12.dp)
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
     )
   }
 }

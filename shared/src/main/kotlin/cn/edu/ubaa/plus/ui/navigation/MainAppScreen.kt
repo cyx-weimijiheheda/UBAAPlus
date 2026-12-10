@@ -244,6 +244,9 @@ private fun MainAppContent(
           value = Clock.System.now().toLocalDateTime(TimeZone.of("Asia/Shanghai"))
         }
       }
+  // 只精确到分钟的当前时间：待办筛选按分钟判断即可，用它能显著减少重组。
+  val homeNowMinute =
+      remember(homeNow.year, homeNow.month, homeNow.day, homeNow.hour, homeNow.minute) { homeNow }
   var hasVisitedCgyy by remember { mutableStateOf(false) }
   var hasVisitedVenue by remember { mutableStateOf(false) }
   val shouldKeepCgyyViewModel =
@@ -554,7 +557,9 @@ private fun MainAppContent(
           ygdkUiState.homeReminderEnabled,
           ygdkWeekDone,
           ygdkTermDone,
-          homeNow,
+          // 待办按分钟精度筛选「已过期」，用分钟级快照而不是整点时间，
+          // 避免 homeNow 每秒/每分钟变化把整张待办重建。
+          homeNowMinute,
       ) {
         buildHomeTodoItems(
             bykcCourses = bykcChosenState.courses,
@@ -568,7 +573,7 @@ private fun MainAppContent(
             ygdkReminderEnabled = ygdkUiState.homeReminderEnabled,
             ygdkWeekDone = ygdkWeekDone,
             ygdkTermDone = ygdkTermDone,
-            now = homeNow,
+            now = homeNowMinute,
         )
       }
   val homeTodoLoadingSources = buildList {
