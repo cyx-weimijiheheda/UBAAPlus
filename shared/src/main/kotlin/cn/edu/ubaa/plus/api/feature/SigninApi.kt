@@ -43,7 +43,44 @@ interface SigninApiBackend {
    * 必须是整数：上游把字符串时间戳当成无效参数并静默丢弃。
    */
   suspend fun currentTimestamp(): Long? = null
+
+  /**
+   * 用企业微信 OAuth 回调里的 code 换取签到签名材料。
+   *
+   * 返回 `taskId` 与 `signSecret`；上游以 `STATUS != 0` 或字段不全表示失败。
+   */
+  suspend fun signSecret(code: String): Result<IclassSignSecretDto> =
+      Result.failure(UnsupportedOperationException("当前连接方式不支持读取签到签名"))
+
+  /**
+   * 当前 iClass 业务会话的用户标识，用于拼签到链接与提交表单。
+   *
+   * 没有可用会话时返回 failure，而不是空串。
+   */
+  suspend fun currentUserId(): Result<String> =
+      Result.failure(UnsupportedOperationException("当前连接方式不支持读取签到会话"))
+
+  /**
+   * 提交一次扫码签到；由调用方保证只调用一次，不做内部重试。
+   *
+   * @param qr 二维码里的排课与时间戳。
+   * @param authorization 已备好的签名材料。
+   * @param userId iClass 业务会话的用户标识。
+   */
+  suspend fun submitScan(
+      qr: cn.edu.ubaa.plus.api.signin.ScannedSigninQr,
+      authorization: cn.edu.ubaa.plus.api.signin.ScanAuthorization,
+      userId: String,
+  ): Result<SigninActionResponse> = Result.failure(UnsupportedOperationException("当前连接方式不支持扫码提交"))
 }
+
+/**
+ * 签到签名材料。
+ *
+ * @property taskId 本次签到任务标识。
+ * @property signSecret 32 位签名密钥，仅用于本次签到的 HMAC。
+ */
+data class IclassSignSecretDto(val taskId: String, val signSecret: String)
 
 /**
  * 当前课时信息。
@@ -79,6 +116,20 @@ class SigninApi(
   /** 当前课时的排课信息，用于拼课堂签到链接。 */
   suspend fun getCurrentSocketInfo(): Result<IclassSocketInfoDto> =
       currentBackend().getCurrentSocketInfo()
+
+  /** 用 OAuth code 换取签到签名材料。 */
+  suspend fun signSecret(code: String): Result<IclassSignSecretDto> =
+      currentBackend().signSecret(code)
+
+  /** 当前 iClass 业务会话的用户标识。 */
+  suspend fun currentUserId(): Result<String> = currentBackend().currentUserId()
+
+  /** 提交一次扫码签到。 */
+  suspend fun submitScan(
+      qr: cn.edu.ubaa.plus.api.signin.ScannedSigninQr,
+      authorization: cn.edu.ubaa.plus.api.signin.ScanAuthorization,
+      userId: String,
+  ): Result<SigninActionResponse> = currentBackend().submitScan(qr, authorization, userId)
 
   /** 服务端毫秒时间戳，用于拼课堂签到链接。 */
   suspend fun currentTimestamp(): Long? = currentBackend().currentTimestamp()

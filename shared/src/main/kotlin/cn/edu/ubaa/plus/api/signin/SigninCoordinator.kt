@@ -85,11 +85,13 @@ class SigninCoordinator(
       ticket: SigninAttemptTicket,
       qr: ScannedSigninQr,
       courseConfirmed: Boolean,
+      authorization: ScanAuthorization? = null,
   ): SigninOutcome {
     if (!courseConfirmed) return SigninOutcome.Abandoned
+    val authorization = authorization ?: return SigninOutcome.Abandoned
     if (!guard.claim(ticket)) return SigninOutcome.Abandoned
     val receipt =
-        runCatching { submitOnce(SigninRequest(ticket.account, ticket.route, qr)) }
+        runCatching { submitOnce(SigninRequest(ticket.account, ticket.route, qr, authorization)) }
             .getOrDefault(SigninReceiptClass.Unknown)
     return when (receipt) {
       SigninReceiptClass.Success -> SigninOutcome.Signed
@@ -105,8 +107,13 @@ class SigninCoordinator(
   suspend fun cancel() = guard.cancel()
 }
 
-/** 一次扫码签到的请求材料。 */
-data class SigninRequest(val account: String, val route: String, val qr: ScannedSigninQr)
+/** 一次扫码签到的请求材料，含已备好的签名。 */
+data class SigninRequest(
+    val account: String,
+    val route: String,
+    val qr: ScannedSigninQr,
+    val authorization: ScanAuthorization,
+)
 
 /** 课堂签到二维码里与签到相关的部分。 */
 data class ScannedSigninQr(val courseSchedId: String, val timestamp: String?)

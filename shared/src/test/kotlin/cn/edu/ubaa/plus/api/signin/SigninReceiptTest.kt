@@ -49,7 +49,7 @@ class SigninReceiptTest {
             prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
-    val outcome = coordinator.submit(ticket, qr(), courseConfirmed = true)
+    val outcome = coordinator.submit(ticket, qr(), courseConfirmed = true, authorization = auth())
     assertEquals(SigninOutcome.ReconciledSigned, outcome)
   }
 
@@ -69,7 +69,7 @@ class SigninReceiptTest {
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
     assertEquals(
         SigninOutcome.Unconfirmed,
-        coordinator.submit(ticket, qr(), courseConfirmed = true),
+        coordinator.submit(ticket, qr(), courseConfirmed = true, authorization = auth()),
     )
     assertEquals(1, submits, "不确定的回执不得自动重发")
   }
@@ -84,7 +84,10 @@ class SigninReceiptTest {
             prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
-    assertEquals(SigninOutcome.Signed, coordinator.submit(ticket, qr(), courseConfirmed = true))
+    assertEquals(
+        SigninOutcome.Signed,
+        coordinator.submit(ticket, qr(), courseConfirmed = true, authorization = auth()),
+    )
   }
 
   @Test
@@ -99,7 +102,7 @@ class SigninReceiptTest {
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
     assertEquals(
         SigninOutcome.Rejected("签到失败！"),
-        coordinator.submit(ticket, qr(), courseConfirmed = true),
+        coordinator.submit(ticket, qr(), courseConfirmed = true, authorization = auth()),
     )
   }
 
@@ -117,7 +120,10 @@ class SigninReceiptTest {
             prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
-    assertEquals(SigninOutcome.Abandoned, coordinator.submit(ticket, qr(), courseConfirmed = false))
+    assertEquals(
+        SigninOutcome.Abandoned,
+        coordinator.submit(ticket, qr(), courseConfirmed = false, authorization = auth()),
+    )
     assertEquals(0, submits)
   }
 
@@ -136,7 +142,10 @@ class SigninReceiptTest {
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
     coordinator.cancel()
-    assertEquals(SigninOutcome.Abandoned, coordinator.submit(ticket, qr(), courseConfirmed = true))
+    assertEquals(
+        SigninOutcome.Abandoned,
+        coordinator.submit(ticket, qr(), courseConfirmed = true, authorization = auth()),
+    )
     assertEquals(0, submits)
   }
 
@@ -154,8 +163,8 @@ class SigninReceiptTest {
             prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
-    coordinator.submit(ticket, qr(), courseConfirmed = true)
-    coordinator.submit(ticket, qr(), courseConfirmed = true)
+    coordinator.submit(ticket, qr(), courseConfirmed = true, authorization = auth())
+    coordinator.submit(ticket, qr(), courseConfirmed = true, authorization = auth())
     assertEquals(1, submits, "同一票据只能提交一次")
   }
 
@@ -177,6 +186,8 @@ class SigninReceiptTest {
   }
 
   private fun qr(id: String = "1001") = ScannedSigninQr(courseSchedId = id, timestamp = "1")
+
+  private fun auth() = ScanAuthorization("task", "abcdefgh", "signature")
 
   private fun readyAuthorization() =
       ScanAuthorizationResult.Ready(ScanAuthorization("task", "abcdefgh", "signature"))

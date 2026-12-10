@@ -6,9 +6,12 @@ import cn.edu.ubaa.plus.api.SIGNIN_LOGIN_REDIRECT_LIMIT
 import cn.edu.ubaa.plus.api.SIGNIN_MY_CENTER_URL
 import cn.edu.ubaa.plus.api.auth.ApiCallException
 import cn.edu.ubaa.plus.api.extractSigninLoginNameFromUrl
+import cn.edu.ubaa.plus.api.feature.IclassSignSecretDto
 import cn.edu.ubaa.plus.api.feature.IclassSocketInfoDto
 import cn.edu.ubaa.plus.api.feature.SigninApiBackend
 import cn.edu.ubaa.plus.api.resolveSigninRedirectUrl
+import cn.edu.ubaa.plus.api.signin.ScanAuthorization
+import cn.edu.ubaa.plus.api.signin.ScannedSigninQr
 import cn.edu.ubaa.plus.model.dto.IclassAttendanceCourseDto
 import cn.edu.ubaa.plus.model.dto.IclassAttendanceRecordDto
 import cn.edu.ubaa.plus.model.dto.IclassAttendanceTermDto
@@ -201,6 +204,133 @@ internal class LocalSigninApiBackend : SigninApiBackend {
       throw e
     } catch (e: Exception) {
       Result.failure(ApiCallException("课时信息读取失败", code = "signin_socket_failed", cause = e))
+    }
+  }
+
+  /**
+   * 用企业微信 OAuth code 换取签到签名材料。
+   *
+   * 上游要求带业务会话（sessionId 头）；code 是一次性的，失败不重试。
+   */
+  override suspend fun signSecret(code: String): Result<IclassSignSecretDto> {
+    val authSession =
+        LocalAuthSessionStore.get() ?: return Result.failure(localUnauthenticatedApiException())
+    val signinSession =
+        runCatching { currentSession(authSession.studentId()) }.getOrNull()
+            ?: return Result.failure(
+                ApiCallException("iClass 业务会话不可用", code = "signin_session_missing")
+            )
+    return try {
+      val encodedCode = java.net.URLEncoder.encode(code, "UTF-8")
+      val url =
+          localUpstreamUrl("https://iclass.buaa.edu.cn:8181/app/course/get_sign_secret.action") +
+              "?code=" +
+              encodedCode
+      val response =
+          LocalUpstreamClientProvider.shared().submitForm(
+              url = url,
+              formParameters = Parameters.build {},
+          ) {
+            header("sessionId", signinSession.sessionId)
+          }
+      if (response.status != HttpStatusCode.OK) {
+        return Result.failure(ApiCallException("签到签名接口不可用", code = "signin_secret_unavailable"))
+      }
+      val payload = json.parseToJsonElement(response.bodyAsText()).jsonObject
+      val status = jsonStringValue(payload, "STATUS")
+      val taskId = jsonStringValue(payload, "taskid")
+      val secret = jsonStringValue(payload, "signSecret")
+      if (status != "0" || taskId.isNullOrBlank() || secret.isNullOrBlank()) {
+        // 学校明确拒绝时保留原文案，便于判断是授权过期还是策略变更。
+        val message = jsonStringValue(payload, "ERRMSG") ?: "无法取得签到签名"
+        return Result.failure(ApiCallException(message, code = "signin_secret_rejected"))
+      }
+      Result.success(IclassSignSecretDto(taskId = taskId, signSecret = secret))
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(ApiCallException("签到签名读取失败", code = "signin_secret_failed", cause = e))
+    }
+  }
+
+  /** 当前 iClass 业务会话的用户标识。 */
+  override suspend fun currentUserId(): Result<String> {
+    val authSession =
+        LocalAuthSessionStore.get() ?: return Result.failure(localUnauthenticatedApiException())
+    val signinSession =
+        runCatching { currentSession(authSession.studentId()) }.getOrNull()
+            ?: return Result.failure(
+                ApiCallException("iClass 业务会话不可用", code = "signin_session_missing")
+            )
+    return Result.success(signinSession.userId)
+  }
+
+  /**
+   * 提交一次扫码签到。
+   *
+   * 参数放在 query 上、业务会话走 sessionId 头，与官方扫码一致。 该方法不做任何重试：回执不确定时由上层做只读核对。
+   */
+  override suspend fun submitScan(
+      qr: ScannedSigninQr,
+      authorization: ScanAuthorization,
+      userId: String,
+  ): Result<SigninActionResponse> {
+    val authSession =
+        LocalAuthSessionStore.get() ?: return Result.failure(localUnauthenticatedApiException())
+    val signinSession =
+        runCatching { currentSession(authSession.studentId()) }.getOrNull()
+            ?: return Result.failure(
+                ApiCallException("iClass 业务会话不可用", code = "signin_session_missing")
+            )
+    return try {
+      val query =
+          buildList {
+                add("courseSchedId=" + java.net.URLEncoder.encode(qr.courseSchedId, "UTF-8"))
+                qr.timestamp
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { add("timestamp=" + java.net.URLEncoder.encode(it, "UTF-8")) }
+                add("id=" + java.net.URLEncoder.encode(userId, "UTF-8"))
+                add("taskid=" + java.net.URLEncoder.encode(authorization.taskId, "UTF-8"))
+                add("nonce=" + java.net.URLEncoder.encode(authorization.nonce, "UTF-8"))
+                add("signature=" + java.net.URLEncoder.encode(authorization.signature, "UTF-8"))
+              }
+              .joinToString("&")
+      val url =
+          localUpstreamUrl("https://iclass.buaa.edu.cn:8181/app/course/stu_scan_sign.action") +
+              "?" +
+              query
+      val response =
+          LocalUpstreamClientProvider.shared().submitForm(
+              url = url,
+              formParameters = Parameters.build {},
+          ) {
+            header("sessionId", signinSession.sessionId)
+          }
+      if (response.status != HttpStatusCode.OK) {
+        // 非 200 属于结果未知，交给上层只读核对，不在此处判失败。
+        return Result.failure(ApiCallException("签到结果未确认", code = "signin_outcome_unknown"))
+      }
+      val body = response.bodyAsText().trim()
+      if (body.isEmpty()) {
+        // 上游参数不合规时返回 200 加空正文，无法判断结果。
+        return Result.failure(ApiCallException("签到结果未确认", code = "signin_outcome_unknown"))
+      }
+      val payload = json.parseToJsonElement(body).jsonObject
+      val success =
+          isSigninStatusSuccess(payload) &&
+              jsonStringValue(payload["result"]?.jsonObject, "stuSignStatus") == "1"
+      val rawMessage = jsonStringValue(payload, "ERRMSG")
+      Result.success(
+          SigninActionResponse(
+              code = 200,
+              success = success,
+              message = sanitizeLocalSigninMessage(success, rawMessage),
+          )
+      )
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(ApiCallException("签到结果未确认", code = "signin_outcome_unknown", cause = e))
     }
   }
 

@@ -12,10 +12,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import cn.edu.ubaa.plus.api.feature.SigninApi
 import cn.edu.ubaa.plus.api.feature.parseIclassSigninPayload
+import cn.edu.ubaa.plus.api.ibuaa.IbuaaBinding
+import cn.edu.ubaa.plus.api.local.LocalUpstreamClientProvider
 import cn.edu.ubaa.plus.api.signin.QrValidation
 import cn.edu.ubaa.plus.api.signin.ScannedSigninQr
 import cn.edu.ubaa.plus.api.signin.SchoolSigninAuth
-import cn.edu.ubaa.plus.api.signin.SigninCoordinator
+import cn.edu.ubaa.plus.api.signin.SigninCoordinatorFactory
+import cn.edu.ubaa.plus.api.storage.CredentialStore
 import cn.edu.ubaa.plus.ui.common.components.UbaaAlertDialog
 import cn.edu.ubaa.plus.ui.common.components.UbaaConfirmAction
 import cn.edu.ubaa.plus.ui.common.components.UbaaIconAction
@@ -36,10 +39,19 @@ internal fun IclassScannedCodeDialog(
   val api = remember { SigninApi() }
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   val confirmed by rememberUpdatedState(onConfirmed)
+  // 协调器接真实接口：授权准备走 i 北航原生会话，提交走 iClass 扫码接口。
   val coordinator = remember {
-    SigninCoordinator(
-        submitOnce = { cn.edu.ubaa.plus.api.signin.SigninReceiptClass.Unknown },
-        verifySigned = { false },
+    SigninCoordinatorFactory.create(
+        binding =
+            IbuaaBinding(
+                clientFactory = { LocalUpstreamClientProvider.shared() },
+                credentials = {
+                  val username = CredentialStore.getUsername()?.takeIf { it.isNotBlank() }
+                  val password = CredentialStore.getPassword()?.takeIf { it.isNotBlank() }
+                  if (username != null && password != null) username to password else null
+                },
+            ),
+        api = api,
     )
   }
   var status by remember(content) { mutableStateOf<String?>(null) }
