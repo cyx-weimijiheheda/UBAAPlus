@@ -46,6 +46,7 @@ class SigninReceiptTest {
             probeAuthorization = { SchoolSigninAuth.Capability.AVAILABLE },
             submitOnce = { SigninReceiptClass.Unknown },
             verifySigned = { true },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
     val outcome = coordinator.submit(ticket, qr(), courseConfirmed = true)
@@ -63,6 +64,7 @@ class SigninReceiptTest {
               SigninReceiptClass.Unknown
             },
             verifySigned = { false },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
     assertEquals(
@@ -79,6 +81,7 @@ class SigninReceiptTest {
             probeAuthorization = { SchoolSigninAuth.Capability.AVAILABLE },
             submitOnce = { SigninReceiptClass.Success },
             verifySigned = { false },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
     assertEquals(SigninOutcome.Signed, coordinator.submit(ticket, qr(), courseConfirmed = true))
@@ -91,6 +94,7 @@ class SigninReceiptTest {
             probeAuthorization = { SchoolSigninAuth.Capability.AVAILABLE },
             submitOnce = { SigninReceiptClass.BusinessRejected("签到失败！") },
             verifySigned = { true },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
     assertEquals(
@@ -110,6 +114,7 @@ class SigninReceiptTest {
               SigninReceiptClass.Success
             },
             verifySigned = { true },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
     assertEquals(SigninOutcome.Abandoned, coordinator.submit(ticket, qr(), courseConfirmed = false))
@@ -127,6 +132,7 @@ class SigninReceiptTest {
               SigninReceiptClass.Success
             },
             verifySigned = { true },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
     coordinator.cancel()
@@ -145,6 +151,7 @@ class SigninReceiptTest {
               SigninReceiptClass.Success
             },
             verifySigned = { true },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val ticket = assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT")).ticket
     coordinator.submit(ticket, qr(), courseConfirmed = true)
@@ -159,6 +166,7 @@ class SigninReceiptTest {
             probeAuthorization = { SchoolSigninAuth.Capability.AVAILABLE },
             submitOnce = { SigninReceiptClass.Success },
             verifySigned = { true },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     assertEquals(QrValidation.Matched, coordinator.validateQr(qr("1001"), setOf("1001", "1002")))
     assertIs<QrValidation.NotInTodayCourses>(
@@ -169,4 +177,7 @@ class SigninReceiptTest {
   }
 
   private fun qr(id: String = "1001") = ScannedSigninQr(courseSchedId = id, timestamp = "1")
+
+  private fun readyAuthorization() =
+      ScanAuthorizationResult.Ready(ScanAuthorization("task", "abcdefgh", "signature"))
 }

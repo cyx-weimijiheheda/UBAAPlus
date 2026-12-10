@@ -18,6 +18,11 @@ class SigninCoordinator(
     },
     private val submitOnce: suspend (SigninRequest) -> SigninReceiptClass,
     private val verifySigned: suspend (String) -> Boolean,
+    /** 授权准备；不可用时回退官方扫码。默认按学校授权链准备。 */
+    private val prepareAuthorization: suspend (String, String) -> ScanAuthorizationResult =
+        { _, _ ->
+          ScanAuthorizationResult.Unavailable("未配置授权准备")
+        },
 ) {
 
   /**
@@ -39,7 +44,20 @@ class SigninCoordinator(
           if (guard.hasPendingAttempt()) {
             SigninPreparation.Busy
           } else {
-            SigninPreparation.Ready(guard.begin(account, route))
+            // 先准备授权材料；拿不到就回退，绝不在没有签名的情况下提交。
+            when (val authorization = prepareAuthorization(account, route)) {
+              is ScanAuthorizationResult.Unavailable -> {
+                SchoolSigninAuth.update(
+                    SchoolSigninAuth.Capability.EXPIRED,
+                    SchoolSigninAuth.missingConditions(),
+                )
+                guard.cancel()
+                SigninPreparation.Fallback(authorization.reason)
+              }
+              is ScanAuthorizationResult.Ready -> {
+                SigninPreparation.Ready(guard.begin(account, route), authorization.authorization)
+              }
+            }
           }
         }
       }
@@ -95,8 +113,11 @@ data class ScannedSigninQr(val courseSchedId: String, val timestamp: String?)
 
 /** 扫码准备结果。 */
 sealed interface SigninPreparation {
-  /** 可以打开相机，并携带本次尝试票据。 */
-  data class Ready(val ticket: SigninAttemptTicket) : SigninPreparation
+  /** 可以打开相机，并携带本次尝试票据与已备好的签名材料。 */
+  data class Ready(
+      val ticket: SigninAttemptTicket,
+      val authorization: ScanAuthorization,
+  ) : SigninPreparation
 
   /** 学校授权不可用，必须回退到官方智慧教室扫码。 */
   data class Fallback(val reason: String) : SigninPreparation

@@ -10,14 +10,16 @@ import kotlinx.coroutines.test.runTest
 class SigninAuthorizationTest {
 
   @Test
-  fun `没有学校委托入口时不放开原生提交`() {
-    // 学校未登记第三方客户端身份，也没有可接管的回调，因此只能回退。
+  fun `授权未探测通过时不放开原生提交`() {
+    // 初始状态与登录失败后都应为不可用，避免误走原生提交。
+    SchoolSigninAuth.reset()
     assertEquals(SchoolSigninAuth.Capability.UNAVAILABLE, SchoolSigninAuth.probe())
     assertFalse(SchoolSigninAuth.allowsNativeSubmit())
   }
 
   @Test
   fun `缺失条件逐项可解释`() {
+    SchoolSigninAuth.reset()
     val missing = SchoolSigninAuth.missingConditions()
     assertTrue(missing.contains(SchoolSigninAuth.MissingCondition.REGISTERED_CLIENT))
     assertTrue(missing.contains(SchoolSigninAuth.MissingCondition.DELEGATED_CALLBACK))
@@ -31,6 +33,7 @@ class SigninAuthorizationTest {
             probeAuthorization = { SchoolSigninAuth.Capability.UNAVAILABLE },
             submitOnce = { SigninReceiptClass.Success },
             verifySigned = { true },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     val prepared = coordinator.prepare(account = "u1", route = "DIRECT")
     assertIs<SigninPreparation.Fallback>(prepared)
@@ -48,6 +51,7 @@ class SigninAuthorizationTest {
               SigninReceiptClass.Success
             },
             verifySigned = { true },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     assertIs<SigninPreparation.Fallback>(coordinator.prepare("u1", "DIRECT"))
     assertEquals(0, submitted, "授权不可用不得发起任何写请求")
@@ -60,6 +64,7 @@ class SigninAuthorizationTest {
             probeAuthorization = { SchoolSigninAuth.Capability.AVAILABLE },
             submitOnce = { SigninReceiptClass.Success },
             verifySigned = { true },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT"))
   }
@@ -104,8 +109,12 @@ class SigninAuthorizationTest {
             probeAuthorization = { SchoolSigninAuth.Capability.AVAILABLE },
             submitOnce = { SigninReceiptClass.Success },
             verifySigned = { true },
+            prepareAuthorization = { _, _ -> readyAuthorization() },
         )
     assertIs<SigninPreparation.Ready>(coordinator.prepare("u1", "DIRECT"))
     assertEquals(SigninPreparation.Busy, coordinator.prepare("u1", "DIRECT"))
   }
+
+  private fun readyAuthorization() =
+      ScanAuthorizationResult.Ready(ScanAuthorization("task", "abcdefgh", "signature"))
 }
