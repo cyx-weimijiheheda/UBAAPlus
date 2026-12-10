@@ -5,18 +5,16 @@ import cn.edu.ubaa.plus.api.feature.SigninApi
 import cn.edu.ubaa.plus.api.local.LocalAuthSession
 import cn.edu.ubaa.plus.api.local.LocalAuthSessionStore
 import cn.edu.ubaa.plus.api.local.LocalCookieStore
+import cn.edu.ubaa.plus.api.local.LocalSigninApiBackend
 import cn.edu.ubaa.plus.api.local.LocalUpstreamClientProvider
-import cn.edu.ubaa.plus.api.local.LocalWebVpnSupport
 import cn.edu.ubaa.plus.model.dto.UserData
 import com.russhwolf.settings.MapSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.cookies.HttpCookies
-import io.ktor.client.request.forms.FormDataContent
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
@@ -24,7 +22,6 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlinx.coroutines.test.runTest
@@ -223,64 +220,16 @@ class LocalSigninApiBackendTest {
   }
 
   @Test
-  fun `signin api uses direct upstream backend to perform signin`() = runTest {
-    val loginName = "Rjc1QkJDMUMxNzVENkY0NkZCNzFDMEM5RjYwNzg4RDg="
-    val engine = MockEngine { request ->
-      when {
-        request.url.host == "iclass.buaa.edu.cn" &&
-            request.url.port == 8346 &&
-            request.url.parameters["type"] == "jumpMyCenter" ->
-            respond(
-                content = ByteReadChannel(""),
-                status = HttpStatusCode.Found,
-                headers =
-                    headersOf(
-                        HttpHeaders.Location,
-                        "https://iclass.buaa.edu.cn:8346/?loginName=$loginName&type=jumpMyCenter#/MyCenter",
-                    ),
-            )
-        request.url.host == "iclass.buaa.edu.cn" &&
-            request.url.port == 8347 &&
-            request.url.encodedPath == "/app/user/login.action" -> {
-          assertEquals(loginName, request.url.parameters["phone"])
-          respond(
-              content =
-                  ByteReadChannel(
-                      """{"STATUS":0,"result":{"id":"user-1","sessionId":"session-1"}}"""
-                  ),
-              status = HttpStatusCode.OK,
-              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-          )
+  fun `旧版签到不发送任何网络请求`() = runTest {
+    var requests = 0
+    useMockUpstream(
+        MockEngine {
+          requests++
+          error("旧版签到不应请求上游")
         }
-        request.url.toString() ==
-            "http://iclass.buaa.edu.cn:8081/app/common/get_timestamp.action" ->
-            respond(
-                content = ByteReadChannel("""{"timestamp":"1713600000"}"""),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        request.url.toString() ==
-            "http://iclass.buaa.edu.cn:8081/eschool/app/course/stu_scan_sign.action?courseSchedId=course-1&timestamp=1713600000" ->
-            respond(
-                content =
-                    ByteReadChannel(
-                        """{"STATUS":0,"ERRMSG":"签到成功","result":{"stuSignStatus":1}}"""
-                    ),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        else -> error("Unexpected url: ${request.url}")
-      }
-    }
-    useMockUpstream(engine)
-
-    val result = SigninApi().performSignin("course-1")
-
-    assertTrue(result.isSuccess)
-    assertEquals(true, result.getOrNull()?.success)
-    assertEquals("签到成功", result.getOrNull()?.message)
+    )
+    assertTrue(LocalSigninApiBackend().performSignin("course-1", "1713600999888").isFailure)
+    assertEquals(0, requests)
   }
 
   @Test
@@ -325,25 +274,6 @@ class LocalSigninApiBackendTest {
               headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
           )
         }
-        request.url.toString() ==
-            "http://iclass.buaa.edu.cn:8081/app/common/get_timestamp.action" ->
-            respond(
-                content = ByteReadChannel("""{"timestamp":"1713600000"}"""),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        request.url.toString() ==
-            "http://iclass.buaa.edu.cn:8081/eschool/app/course/stu_scan_sign.action?courseSchedId=course-1&timestamp=1713600000" ->
-            respond(
-                content =
-                    ByteReadChannel(
-                        """{"STATUS":0,"ERRMSG":"签到成功","result":{"stuSignStatus":1}}"""
-                    ),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
         else -> error("Unexpected url: ${request.url}")
       }
     }
@@ -351,10 +281,10 @@ class LocalSigninApiBackendTest {
 
     val api = SigninApi()
     val classes = api.getTodayClasses()
-    val signin = api.performSignin("course-1")
+    val repeated = api.getTodayClasses()
 
     assertTrue(classes.isSuccess, classes.exceptionOrNull()?.message.orEmpty())
-    assertTrue(signin.isSuccess, signin.exceptionOrNull()?.message.orEmpty())
+    assertTrue(repeated.isSuccess, repeated.exceptionOrNull()?.message.orEmpty())
     assertEquals(1, loginRequests)
   }
 
@@ -410,308 +340,6 @@ class LocalSigninApiBackendTest {
     val course = result.getOrNull()?.data?.singleOrNull()
     assertEquals("c1", course?.courseId)
     assertEquals(1, course?.signStatus, "signStatus string \"1\" should be parsed as int 1")
-  }
-
-  @Test
-  fun `perform signin handles string STATUS and stuSignStatus`() = runTest {
-    val loginName = "Rjc1QkJDMUMxNzVENkY0NkZCNzFDMEM5RjYwNzg4RDg="
-    val engine = MockEngine { request ->
-      when {
-        request.url.host == "iclass.buaa.edu.cn" &&
-            request.url.port == 8346 &&
-            request.url.parameters["type"] == "jumpMyCenter" ->
-            respond(
-                content = ByteReadChannel(""),
-                status = HttpStatusCode.Found,
-                headers =
-                    headersOf(
-                        HttpHeaders.Location,
-                        "https://iclass.buaa.edu.cn:8346/?loginName=$loginName&type=jumpMyCenter#/MyCenter",
-                    ),
-            )
-        request.url.host == "iclass.buaa.edu.cn" &&
-            request.url.port == 8347 &&
-            request.url.encodedPath == "/app/user/login.action" ->
-            respond(
-                content =
-                    ByteReadChannel(
-                        """{"STATUS":"0","result":{"id":"user-1","sessionId":"session-1"}}"""
-                    ),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        request.url.toString() ==
-            "http://iclass.buaa.edu.cn:8081/app/common/get_timestamp.action" ->
-            respond(
-                content = ByteReadChannel("""{"timestamp":"1713600000"}"""),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        request.url.toString() ==
-            "http://iclass.buaa.edu.cn:8081/eschool/app/course/stu_scan_sign.action?courseSchedId=course-1&timestamp=1713600000" ->
-            respond(
-                content =
-                    ByteReadChannel(
-                        """{"STATUS":"0","ERRMSG":"签到成功","result":{"stuSignStatus":"1"}}"""
-                    ),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        else -> error("Unexpected url: ${request.url}")
-      }
-    }
-    useMockUpstream(engine)
-
-    val result = SigninApi().performSignin("course-1")
-
-    assertTrue(result.isSuccess)
-    assertEquals(
-        true,
-        result.getOrNull()?.success,
-        "string STATUS \"0\" + stuSignStatus \"1\" should be success",
-    )
-    assertEquals("签到成功", result.getOrNull()?.message)
-  }
-
-  @Test
-  fun `signin retries on session expired error message`() = runTest {
-    val loginName = "Rjc1QkJDMUMxNzVENkY0NkZCNzFDMEM5RjYwNzg4RDg="
-    var signinRequests = 0
-    val engine = MockEngine { request ->
-      when {
-        request.url.host == "iclass.buaa.edu.cn" &&
-            request.url.port == 8346 &&
-            request.url.parameters["type"] == "jumpMyCenter" ->
-            respond(
-                content = ByteReadChannel(""),
-                status = HttpStatusCode.Found,
-                headers =
-                    headersOf(
-                        HttpHeaders.Location,
-                        "https://iclass.buaa.edu.cn:8346/?loginName=$loginName&type=jumpMyCenter#/MyCenter",
-                    ),
-            )
-        request.url.host == "iclass.buaa.edu.cn" &&
-            request.url.port == 8347 &&
-            request.url.encodedPath == "/app/user/login.action" ->
-            respond(
-                content =
-                    ByteReadChannel(
-                        """{"STATUS":"0","result":{"id":"user-1","sessionId":"session-1"}}"""
-                    ),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        request.url.toString() ==
-            "http://iclass.buaa.edu.cn:8081/app/common/get_timestamp.action" ->
-            respond(
-                content = ByteReadChannel("""{"timestamp":"1713600000"}"""),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        request.url
-            .toString()
-            .startsWith(
-                "http://iclass.buaa.edu.cn:8081/eschool/app/course/stu_scan_sign.action"
-            ) -> {
-          signinRequests++
-          if (signinRequests == 1) {
-            // First attempt: session expired
-            respond(
-                content = ByteReadChannel("""{"STATUS":"1","ERRMSG":"请重新登录","result":{}}"""),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-          } else {
-            // Retry after session refresh: success
-            respond(
-                content =
-                    ByteReadChannel(
-                        """{"STATUS":"0","ERRMSG":"签到成功","result":{"stuSignStatus":"1"}}"""
-                    ),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-          }
-        }
-        else -> error("Unexpected url: ${request.url}")
-      }
-    }
-    useMockUpstream(engine)
-
-    val result = SigninApi().performSignin("course-1")
-
-    assertTrue(result.isSuccess)
-    assertEquals(true, result.getOrNull()?.success, "should succeed after retry")
-    assertEquals("签到成功", result.getOrNull()?.message)
-    assertEquals(2, signinRequests, "should have retried once")
-  }
-
-  @Test
-  fun `WebVPN 签到使用 8347 app 路径且保留提交参数`() = runTest {
-    ConnectionModeStore.save(ConnectionMode.WEBVPN)
-    ConnectionRuntime.resolveSelectedMode()
-    LocalAuthSessionStore.save(
-        LocalAuthSession(
-            username = "22373333",
-            user = UserData(name = "Test User", schoolid = "22373333"),
-            authenticatedAt = "2026-04-20T08:00:00Z",
-            lastActivity = "2026-04-20T08:30:00Z",
-        )
-    )
-    val loginName = "Rjc1QkJDMUMxNzVENkY0NkZCNzFDMEM5RjYwNzg4RDg="
-    val observedUpstreamUrls = mutableListOf<String>()
-    val engine = MockEngine { request ->
-      assertEquals("d.buaa.edu.cn", request.url.host, "WebVPN 请求必须经过网关")
-      val upstreamUrl = LocalWebVpnSupport.fromWebVpnUrl(request.url.toString())
-      observedUpstreamUrls += upstreamUrl
-      when {
-        upstreamUrl == "https://iclass.buaa.edu.cn:8346/?type=jumpMyCenter" ||
-            upstreamUrl == "https://iclass.buaa.edu.cn:8346?type=jumpMyCenter" ->
-            respond(
-                content = ByteReadChannel(""),
-                status = HttpStatusCode.Found,
-                headers =
-                    headersOf(
-                        HttpHeaders.Location,
-                        "https://iclass.buaa.edu.cn:8346/?loginName=$loginName&type=jumpMyCenter#/MyCenter",
-                    ),
-            )
-        upstreamUrl.startsWith("https://iclass.buaa.edu.cn:8347/app/user/login.action") -> {
-          assertEquals(loginName, request.url.parameters["phone"])
-          respond(
-              content =
-                  ByteReadChannel(
-                      """{"STATUS":"0","result":{"id":"user-1","sessionId":"session-1"}}"""
-                  ),
-              status = HttpStatusCode.OK,
-              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-          )
-        }
-        upstreamUrl == "https://iclass.buaa.edu.cn:8347/app/common/get_timestamp.action" ->
-            respond(
-                content = ByteReadChannel("""{"timestamp":"1713600000"}"""),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        upstreamUrl ==
-            "https://iclass.buaa.edu.cn:8347/app/course/stu_scan_sign.action?courseSchedId=course-1&timestamp=1713600000" -> {
-          assertEquals(HttpMethod.Post, request.method)
-          assertEquals("session-1", request.headers["sessionId"])
-          assertEquals("user-1", assertIs<FormDataContent>(request.body).formData["id"])
-          respond(
-              content =
-                  ByteReadChannel(
-                      """{"STATUS":"0","ERRMSG":"签到成功","result":{"stuSignStatus":"1"}}"""
-                  ),
-              status = HttpStatusCode.OK,
-              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-          )
-        }
-        // 2026-09-14 上游探测确认：8347 的 /eschool 路径返回 HTML 404。
-        upstreamUrl.startsWith(
-            "https://iclass.buaa.edu.cn:8347/eschool/app/course/stu_scan_sign.action"
-        ) ->
-            respond(
-                content = ByteReadChannel("<html><title>404 Not Found</title></html>"),
-                status = HttpStatusCode.NotFound,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Html.toString()),
-            )
-        else -> error("未预期的请求地址：${request.url}，上游地址：$upstreamUrl")
-      }
-    }
-    useMockUpstream(engine)
-
-    val result = SigninApi().performSignin("course-1")
-
-    assertTrue(result.isSuccess, result.exceptionOrNull()?.message.orEmpty())
-    assertEquals(
-        true,
-        result.getOrNull()?.success,
-        "响应=${result.getOrNull()}，请求记录=$observedUpstreamUrls",
-    )
-    assertTrue(
-        observedUpstreamUrls.any {
-          it == "https://iclass.buaa.edu.cn:8347/app/common/get_timestamp.action"
-        },
-        "WebVPN 模式应通过 iclass 8347 获取时间戳",
-    )
-    assertTrue(
-        observedUpstreamUrls.any {
-          it.startsWith("https://iclass.buaa.edu.cn:8347/app/course/stu_scan_sign.action")
-        },
-        "WebVPN 模式应通过 iclass 8347 的 /app 路径提交签到",
-    )
-  }
-
-  @Test
-  fun `scanned timestamp is used without fetching server timestamp`() = runTest {
-    val loginName = "Rjc1QkJDMUMxNzVENkY0NkZCNzFDMEM5RjYwNzg4RDg="
-    var timestampRequests = 0
-    var signUrl: String? = null
-    val engine = MockEngine { request ->
-      when {
-        request.url.host == "iclass.buaa.edu.cn" &&
-            request.url.port == 8346 &&
-            request.url.parameters["type"] == "jumpMyCenter" ->
-            respond(
-                content = ByteReadChannel(""),
-                status = HttpStatusCode.Found,
-                headers =
-                    headersOf(
-                        HttpHeaders.Location,
-                        "https://iclass.buaa.edu.cn:8346/?loginName=$loginName&type=jumpMyCenter#/MyCenter",
-                    ),
-            )
-        request.url.host == "iclass.buaa.edu.cn" &&
-            request.url.port == 8347 &&
-            request.url.encodedPath == "/app/user/login.action" ->
-            respond(
-                content =
-                    ByteReadChannel(
-                        """{"STATUS":0,"result":{"id":"user-1","sessionId":"session-1"}}"""
-                    ),
-                status = HttpStatusCode.OK,
-                headers =
-                    headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        request.url.encodedPath == "/app/common/get_timestamp.action" -> {
-          timestampRequests++
-          respond(
-              content = ByteReadChannel("""{"timestamp":"1"}"""),
-              status = HttpStatusCode.OK,
-              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-          )
-        }
-        request.url.port == 8081 &&
-            request.url.encodedPath == "/eschool/app/course/stu_scan_sign.action" -> {
-          signUrl = request.url.toString()
-          respond(
-              content =
-                  ByteReadChannel("""{"STATUS":0,"ERRMSG":"签到成功","result":{"stuSignStatus":1}}"""),
-              status = HttpStatusCode.OK,
-              headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-          )
-        }
-        else -> error("Unexpected url: ${request.url}")
-      }
-    }
-    useMockUpstream(engine)
-
-    val result = SigninApi().performSignin("course-9", "1713600999888")
-
-    assertTrue(result.isSuccess, result.exceptionOrNull()?.message.orEmpty())
-    assertEquals(0, timestampRequests)
-    assertTrue(signUrl.orEmpty().contains("courseSchedId=course-9"))
-    assertTrue(signUrl.orEmpty().contains("timestamp=1713600999888"))
   }
 
   @Test

@@ -26,6 +26,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.edu.ubaa.plus.SystemBarsAppearance
 import cn.edu.ubaa.plus.api.ConnectionMode
+import cn.edu.ubaa.plus.api.feature.parseIclassSigninPayload
 import cn.edu.ubaa.plus.api.local.SsoTicketHandoff
 import cn.edu.ubaa.plus.api.platform.currentLocationPoint
 import cn.edu.ubaa.plus.api.platform.hasLocationPermission
@@ -1439,14 +1440,29 @@ private fun MainAppContent(
     }
 
     scanResult?.let { content ->
-      QrScanResultDialog(
-          content = content,
-          onOpenUrl = { url ->
-            openUrl(url)
-            scanResult = null
-          },
-          onDismiss = { scanResult = null },
-      )
+      val signinCode = parseIclassSigninPayload(content)
+      if (signinCode != null || content.contains("stu_scan_sign.action", ignoreCase = true)) {
+        UbaaAlertDialog(
+            onDismissRequest = { scanResult = null },
+            title = { Text("智慧教室上课二维码") },
+            text = {
+              Text(
+                  if (signinCode != null) "已识别课堂二维码。请在智慧教室官方应用中扫描原二维码完成签到。"
+                  else "二维码缺少有效的签到信息，请使用课堂展示的原二维码。"
+              )
+            },
+            confirmButton = {},
+        )
+      } else {
+        QrScanResultDialog(
+            content = content,
+            onOpenUrl = { url ->
+              openUrl(url)
+              scanResult = null
+            },
+            onDismiss = { scanResult = null },
+        )
+      }
     }
 
     if (showSpocSortFilterDialog && currentScreen == AppScreen.SPOC_ASSIGNMENTS) {

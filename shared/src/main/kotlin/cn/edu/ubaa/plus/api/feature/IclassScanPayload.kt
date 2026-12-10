@@ -1,86 +1,48 @@
 package cn.edu.ubaa.plus.api.feature
 
+import java.net.URI
 import java.net.URLDecoder
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 
-/** 从 iClass 签到二维码中解析出的签到参数。 */
-internal data class IclassSigninPayload(val courseSchedId: String, val timestamp: String?)
+internal data class IclassSigninPayload(val courseSchedId: String, val timestamp: String)
 
-private val courseSchedIdRegex = Regex("""(?i)courseSchedId=([^&#\s]+)""")
-private val timestampRegex = Regex("""(?i)timestamp=([^&#\s]+)""")
-
-/**
- * 解析扫码结果。
- *
- * 支持完整 URL、带 `#` 的 URL、纯 query 以及 `a=1&b=2` 形式；参数名大小写不敏感。 缺少 `courseSchedId` 时返回 null。
- */
 internal fun parseIclassSigninPayload(raw: String): IclassSigninPayload? {
-  val trimmed = raw.trim()
-  if (trimmed.isEmpty()) return null
-
-  // 部分客户端会把签到参数编码成 JSON；优先按 JSON 解析。
-  if (trimmed.startsWith("{")) {
-    val payload = runCatching { Json.parseToJsonElement(trimmed).jsonObject }.getOrNull()
-    val id = payload?.stringField("courseSchedId", "courseSchedID", "course_sched_id")
-    if (!id.isNullOrBlank()) {
-      val timestamp =
-          payload.stringField("timestamp", "timeStamp")?.takeIf {
-            it.isNotBlank() && it.all(Char::isDigit)
-          }
-      return IclassSigninPayload(courseSchedId = id, timestamp = timestamp)
-    }
+  val input = raw.trim()
+  val target = input.substringBefore('?')
+  if ('?' !in input || input.any(Char::isISOControl) || '\\' in target) return null
+  val path = "/app/course/stu_scan_sign.action"
+  val uri = runCatching { URI(input) }.getOrNull() ?: return null
+  if (uri.isAbsolute) {
+    if (
+        uri.scheme.lowercase() !in setOf("http", "https") ||
+            !uri.host.equals("iclass.buaa.edu.cn", ignoreCase = true) ||
+            uri.rawAuthority?.lowercase() !in
+                setOf(
+                    "iclass.buaa.edu.cn",
+                    "iclass.buaa.edu.cn:8081",
+                    "iclass.buaa.edu.cn:8346",
+                    "iclass.buaa.edu.cn:8347",
+                ) ||
+            uri.rawPath !in setOf(path, "/eschool$path")
+    )
+        return null
+  } else if (target != path && target != path.drop(1)) {
+    return null
   }
 
-  val query = trimmed.substringAfter('?', trimmed).substringBefore('#').trim()
-  val params = parseQuery(query)
-
-  val courseSchedId =
-      params.entries
-          .firstOrNull { it.key.equals("courseSchedId", ignoreCase = true) }
-          ?.value
-          ?.takeIf { it.isNotBlank() }
-          ?: courseSchedIdRegex.find(trimmed)?.groupValues?.getOrNull(1)?.let(::decode)?.takeIf {
-            it.isNotBlank()
-          }
-          ?: return null
-
-  val timestamp =
-      params.entries
-          .firstOrNull { it.key.equals("timestamp", ignoreCase = true) }
-          ?.value
-          ?.let(::decode)
-          ?.takeIf { it.isNotBlank() && it.all(Char::isDigit) }
-          ?: timestampRegex.find(trimmed)?.groupValues?.getOrNull(1)?.let(::decode)?.takeIf {
-            it.isNotBlank() && it.all(Char::isDigit)
-          }
-
-  return IclassSigninPayload(courseSchedId = decode(courseSchedId), timestamp = timestamp)
-}
-
-private fun parseQuery(query: String): Map<String, String> =
-    query
-        .split('&')
-        .mapNotNull { part ->
-          val index = part.indexOf('=')
-          if (index <= 0) {
-            null
-          } else {
-            part.substring(0, index).trim() to part.substring(index + 1).trim()
-          }
-        }
-        .toMap()
-
-private fun decode(value: String): String =
-    runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
-
-private fun JsonObject.stringField(vararg keys: String): String? {
-  for (key in keys) {
-    val value = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-    if (value != null) return value
+  val fields = mutableMapOf<String, String>()
+  for (part in uri.rawQuery.orEmpty().split('&')) {
+    val name = decodeSigninField(part.substringBefore('=')) ?: return null
+    if (name != "courseSchedId" && name != "timestamp") continue
+    val value = decodeSigninField(part.substringAfter('=', "")) ?: return null
+    if (fields.put(name, value) != null) return null
   }
-  return null
+  val id = fields["courseSchedId"]?.takeIf(IclassSigninLink::isUsableCourseSchedId) ?: return null
+  val stamp =
+      fields["timestamp"]?.takeIf {
+        it.isNotEmpty() && it.all { digit -> digit in '0'..'9' } && it.toULongOrNull() != null
+      } ?: return null
+  return IclassSigninPayload(id, stamp)
 }
+
+private fun decodeSigninField(value: String): String? =
+    runCatching { URLDecoder.decode(value, "UTF-8") }.getOrNull()

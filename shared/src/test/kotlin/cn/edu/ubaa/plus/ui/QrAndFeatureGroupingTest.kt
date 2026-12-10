@@ -1,26 +1,19 @@
 package cn.edu.ubaa.plus.ui
 
-import cn.edu.ubaa.plus.api.feature.IclassSigninLink
 import cn.edu.ubaa.plus.api.storage.AppPreferencesStore
 import cn.edu.ubaa.plus.testing.TestSettings
 import cn.edu.ubaa.plus.ui.screens.menu.*
-import cn.edu.ubaa.plus.ui.screens.schedule.signinOffsetMillis
-import cn.edu.ubaa.plus.ui.screens.schedule.signinQrTimestamp
+import cn.edu.ubaa.plus.ui.screens.schedule.isSigninQrOpen
 import kotlin.test.*
 
 class QrAndFeatureGroupingTest {
   @Test
-  fun `二维码偏移为秒且拒绝负数非法值和溢出`() {
-    assertEquals(10000L, signinOffsetMillis("10"))
-    assertEquals(0L, signinOffsetMillis("0"))
-    for (value in listOf("", "-1", "1.2", "abc", Long.MAX_VALUE.toString())) assertNull(
-        signinOffsetMillis(value)
-    )
-    assertNull(signinQrTimestamp(Long.MAX_VALUE, 1, "10"))
-    assertEquals(13000L, signinQrTimestamp(2000, 1000, "10"))
-    val link = IclassSigninLink.build("fixture", 10000L + 20000L)
-    assertTrue(link.contains("timestamp=30000"))
-    assertFalse(link.contains("sessionId"))
+  fun `上课二维码从课前十分钟开放到下课`() {
+    assertFalse(isSigninQrOpen("08:00", "08:45", 28_199))
+    assertTrue(isSigninQrOpen("08:00", "08:45", 28_200))
+    assertTrue(isSigninQrOpen("08:00", "08:45", 31_500))
+    assertFalse(isSigninQrOpen("08:00", "08:45", 31_501))
+    assertFalse(isSigninQrOpen(null, "08:45", 28_200))
   }
 
   @Test

@@ -20,37 +20,26 @@ class IclassScanPayloadTest {
   }
 
   @Test
-  fun `参数名大小写不敏感且忽略非数字 timestamp`() {
-    val payload =
-        parseIclassSigninPayload(
-            "https://iclass.buaa.edu.cn/app/course/stu_scan_sign.action" +
-                "?COURSESCHEDID=abc-1&TimeStamp=not-a-number"
-        )
-
-    assertEquals("abc-1", payload?.courseSchedId)
-    assertNull(payload?.timestamp)
-  }
-
-  @Test
-  fun `支持带 hash 的 URL 和纯 query`() {
-    val withHash =
-        parseIclassSigninPayload(
-            "https://iclass.buaa.edu.cn/#/pages/table/signIn?courseSchedId=42&timestamp=99"
-        )
-    val queryOnly = parseIclassSigninPayload("courseSchedId=42&timestamp=99")
-
-    assertEquals("42", withHash?.courseSchedId)
-    assertEquals("99", withHash?.timestamp)
-    assertEquals("42", queryOnly?.courseSchedId)
-  }
-
-  @Test
-  fun `支持 JSON 形式的签到参数`() {
-    val payload =
-        parseIclassSigninPayload("""{"courseSchedId":"s-9","timestamp":"1713600000123"}""")
-
-    assertEquals("s-9", payload?.courseSchedId)
-    assertEquals("1713600000123", payload?.timestamp)
+  fun `仅接受学校签到地址和唯一的十进制时间戳`() {
+    val path = "/app/course/stu_scan_sign.action"
+    val query = "?courseSchedId=abc-1&timestamp=99"
+    assertEquals("abc-1", parseIclassSigninPayload(path + query)?.courseSchedId)
+    assertEquals(
+        "99",
+        parseIclassSigninPayload("https://iclass.buaa.edu.cn:8346$path$query")?.timestamp,
+    )
+    for (invalid in
+        listOf(
+            "https://example.com$path$query",
+            "https://fake@iclass.buaa.edu.cn$path$query",
+            "https://iclass.buaa.edu.cn:1234$path$query",
+            "/other$query",
+            path + "?courseSchedId=abc-1",
+            path + query + "&timestamp=11",
+            path + "?courseSchedId=abc-1&timestamp=1.1",
+            query.drop(1),
+            """{"courseSchedId":"abc-1","timestamp":"99"}""",
+        )) assertNull(parseIclassSigninPayload(invalid), invalid)
   }
 
   @Test

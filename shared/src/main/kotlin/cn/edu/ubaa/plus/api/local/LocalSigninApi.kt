@@ -141,88 +141,26 @@ internal class LocalSigninApiBackend : SigninApiBackend {
       courseId: String,
       timestamp: String?,
   ): Result<SigninActionResponse> {
-    return performSignin(courseId, timestamp, allowRetry = true)
-  }
-
-  private suspend fun performSignin(
-      courseId: String,
-      scannedTimestamp: String?,
-      allowRetry: Boolean,
-  ): Result<SigninActionResponse> {
-    val authSession =
-        LocalAuthSessionStore.get() ?: return Result.failure(localUnauthenticatedApiException())
-    val signinSession = runCatching { currentSession(authSession.studentId()) }.getOrNull()
-    if (signinSession == null) {
-      val error = loginLastError ?: "iclass 登录失败" + localSigninNetworkHint()
-      loginLastError = null
-      return Result.success(SigninActionResponse(code = 400, success = false, message = error))
-    }
-
-    return try {
-      val timestamp = scannedTimestamp?.takeIf { it.isNotBlank() } ?: fetchSigninTimestamp()
-      if (timestamp.isNullOrBlank()) {
-        return Result.success(
-            SigninActionResponse(code = 400, success = false, message = "获取服务器时间失败")
-        )
-      }
-
-      val response =
-          LocalUpstreamClientProvider.shared().submitForm(
-              url =
-                  localSigninCheckinUrl(
-                      directPath = "eschool/app/course/stu_scan_sign.action",
-                      webVpnPath = "app/course/stu_scan_sign.action",
-                  ),
-              formParameters = Parameters.build { append("id", signinSession.userId) },
-          ) {
-            header("sessionId", signinSession.sessionId)
-            parameter("courseSchedId", courseId)
-            parameter("timestamp", timestamp)
-          }
-      if (response.status != HttpStatusCode.OK) {
-        throw ApiCallException("签到服务未返回有效回执", code = "signin_response_unknown")
-      }
-      val payload = json.parseToJsonElement(response.bodyAsText()).jsonObject
-      val status = jsonStringValue(payload, "STATUS")
-      val signed = jsonStringValue(payload["result"], "stuSignStatus")
-      if (status.isNullOrBlank() || (isStatusSuccess(payload) && signed.isNullOrBlank())) {
-        throw ApiCallException("签到服务未返回有效回执", code = "signin_response_unknown")
-      }
-      val success = isStatusSuccess(payload) && signed == "1"
-      val rawMessage = jsonStringValue(payload, "ERRMSG")
-      if (!success) {
-        if (allowRetry && rawMessage?.contains("登录") == true) {
-          invalidateSession(authSession.studentId())
-          val refreshed = runCatching { currentSession(authSession.studentId()) }.getOrNull()
-          if (refreshed != null) return performSignin(courseId, timestamp, allowRetry = false)
-        }
-      }
-      Result.success(
-          SigninActionResponse(
-              code = if (success) 200 else 400,
-              success = success,
-              message = sanitizeLocalSigninMessage(success, rawMessage),
-          )
-      )
-    } catch (e: kotlinx.coroutines.CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      // 未知写入结果只读核对，不作为明确拒绝后重发。
-      Result.failure(ApiCallException("签到结果未确认，请核对考勤记录", code = "outcome_unknown", cause = e))
-    }
+    return Result.failure(ApiCallException("旧版签到接口已停用，请使用智慧教室官方扫码", code = "signin_scan_required"))
   }
 
   private suspend fun fetchSigninTimestamp(): String? =
-      runCatching {
+      try {
+        val response =
             LocalUpstreamClientProvider.shared()
                 .get(localSigninCheckinUrl("app/common/get_timestamp.action"))
-                .bodyAsText()
-                .let(json::parseToJsonElement)
+        if (response.status != HttpStatusCode.OK) null
+        else
+            json
+                .parseToJsonElement(response.bodyAsText())
                 .jsonObject["timestamp"]
                 ?.jsonPrimitive
-                ?.content
-          }
-          .getOrNull()
+                ?.contentOrNull
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
+      }
 
   /**
    * 读取当前课时，用于拼课堂签到链接。
@@ -268,7 +206,7 @@ internal class LocalSigninApiBackend : SigninApiBackend {
 
   /** 服务端毫秒时间戳；解析失败返回 null，交给调用方提示。 */
   override suspend fun currentTimestamp(): Long? =
-      runCatching { fetchSigninTimestamp()?.trim()?.toLongOrNull() }.getOrNull()
+      fetchSigninTimestamp()?.trim()?.toLongOrNull()?.takeIf { it > 0 }
 
   override suspend fun getAttendanceTerms(): Result<List<IclassAttendanceTermDto>> =
       withSigninSession("考勤学期加载失败" + localSigninNetworkHint()) { _, session ->

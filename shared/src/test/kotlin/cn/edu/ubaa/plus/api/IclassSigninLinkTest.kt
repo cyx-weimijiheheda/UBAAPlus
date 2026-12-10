@@ -13,16 +13,10 @@ class IclassSigninLinkTest {
   fun `按学校二维码格式拼链接`() {
     // 与学校二维码一致：8081、courseSchedId、整数时间戳。
     assertEquals(
-        "http://iclass.buaa.edu.cn:8081/app/course/stu_scan_sign.action" +
+        "http://iclass.buaa.edu.cn:8081/eschool/app/course/stu_scan_sign.action" +
             "?courseSchedId=2530645&timestamp=1795132596158",
         IclassSigninLink.build(courseSchedId = "2530645", timestamp = 1795132596158L),
     )
-  }
-
-  @Test
-  fun `带用户 ID 时追加 id 参数`() {
-    val link = IclassSigninLink.build("2530645", 1795132596158L, userId = "229626")
-    assertTrue(link.endsWith("&id=229626"))
   }
 
   @Test
